@@ -1,0 +1,76 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+
+  /* Brand & surface palette (migrated from Design Alak' index.css) */
+  --color-cream: #FAF7F2;
+  --color-cream-light: #FFFDF9;
+  --color-cream-surface: #F2EDE5;
+  --color-terracotta: #D97736;
+  --color-terracotta-dark: #C0601E;
+  --color-coral: #E06D53;
+  --color-sage: #2E5A44;
+  --color-sage-mid: #4E7C59;
+  --color-sage-light: #7AAB89;
+  --color-charcoal: #2B2B2B;
+  --color-charcoal-light: #4A4A4A;
+  --color-muted: #8C7B6B;
+  --color-border: #E8DDD0;
+
+  /* Semantic accents used across panels */
+  --color-amber-alert: #E08738;
+  --color-sage-soft: #E8F5ED;
+  --color-sage-tint: #EAF2EC;
+  --color-sage-border: #B8DCCA;
+  --color-terracotta-soft: #FEF3E2;
+  --color-terracotta-border: #F5C88A;
+  --color-terracotta-text: #9A4F1A;
+  --color-danger: #C0392B;
+  --color-danger-soft: #FDECEA;
+  --color-danger-border: #F5B8B8;
+  --color-danger-text: #9B2B2B;
+}
+
+* {
+  font-family: var(--font-sans);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-cream);
+  color: var(--color-charcoal);
+  margin: 0;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C4B5A5;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9E8E7E;
+}
+
+/* Accordion */
+.accordion-content {
+  overflow: hidden;
+  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}

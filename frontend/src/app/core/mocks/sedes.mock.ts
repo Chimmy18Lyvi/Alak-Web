@@ -1,0 +1,78 @@
+import { Sede } from '../models';
+
+export const TIPOS_SEDE_OPCIONES: string[] = [
+  'Dependencia municipal',
+  'Clínica veterinaria acreditada',
+  'Organización civil (OSC)',
+  'Rescatista verificado',
+];
+
+export const SERVICIOS_SEDE_OPCIONES: string[] = [
+  'Vacunación antirrábica',
+  'Esterilización',
+  'Desparasitación',
+  'Consulta preventiva',
+];
+
+export const MOCK_SEDES: Sede[] = [
+  {
+    id: 1,
+    fechaIngreso: '14 Sep 2026',
+    entidad: 'Clínica Veterinaria Patitas Felices',
+    tipo: 'Clínica veterinaria acreditada',
+    contacto: 'Dra. Carmen Reyes Salazar',
+    telefono: '33 1234 5678',
+    email: 'carmen.reyes@patitasfelices.mx',
+    municipio: 'Zapopan',
+    direccion: 'Av. Vallarta #3233, Col. Vallarta Norte',
+    cedula: '8742901',
+    responsable: 'Dra. Carmen Reyes Salazar',
+    status: 'pendiente',
+    docs: { acta: 'pendiente', cedula: 'pendiente' },
+  },
+  {
+    id: 2,
+    fechaIngreso: '15 Sep 2026',
+    entidad: 'Unidad de Bienestar Animal Tlaquepaque',
+    tipo: 'Dependencia municipal',
+    contacto: 'Lic. Marco Ibáñez',
+    telefono: '33 9876 5432',
+    email: 'bienestar.animal@tlaquepaque.gob.mx',
+    municipio: 'San Pedro Tlaquepaque',
+    direccion: 'Calle Guillermo Prieto #43, Centro',
+    cedula: 'DM-TLQ-2026',
+    responsable: 'MVZ. Sandra Ortega',
+    status: 'pendiente',
+    docs: { acta: 'pendiente', cedula: 'pendiente' },
+  },
+  {
+    id: 3,
+    fechaIngreso: '16 Sep 2026',
+    entidad: 'Asociación Rescatistas ZMG',
+    tipo: 'Organización civil (OSC)',
+    contacto: 'Ana Lucía Montoya',
+    telefono: '33 5555 1122',
+    email: 'contacto@rescatistaszmg.org',
+    municipio: 'Guadalajara',
+    direccion: 'Calle López Cotilla #890, Col. Americana',
+    cedula: 'OSC-JAL-00451',
+    responsable: 'MVZ. Jorge Espinoza',
+    status: 'pendiente',
+    docs: { acta: 'pendiente', cedula: 'pendiente' },
+  },
+  {
+    id: 4,
+    fechaIngreso: '10 Sep 2026',
+    entidad: 'Veterinaria San Marcos',
+    tipo: 'Clínica veterinaria acreditada',
+    contacto: 'Dr. Rodrigo Alcántara',
+    telefono: '33 3344 5566',
+    email: 'sanmarcos.vet@gmail.com',
+    municipio: 'Tonalá',
+    direccion: 'Av. Tonaltecas #120, Centro',
+    cedula: '5521034',
+    responsable: 'Dr. Rodrigo Alcántara',
+    status: 'aprobada',
+    docs: { acta: 'aprobada', cedula: 'aprobada' },
+  },
+];
