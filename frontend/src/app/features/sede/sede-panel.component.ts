@@ -548,19 +548,83 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                           <p class="text-xs text-muted">📍 {{ c.direccion }}</p>
                         </div>
 
-                        <button
-                          type="button"
-                          (click)="toggleCupo(c.id)"
-                          class="px-3 py-1.5 rounded-xl text-xs font-700 border cursor-pointer"
-                          [ngClass]="
-                            c.cupoLleno
-                              ? 'bg-danger-soft text-danger border-danger-border'
-                              : 'bg-cream text-charcoal-light border-border'
-                          "
-                        >
-                          {{ c.cupoLleno ? '✕ Cupo lleno (clic para abrir)' : 'Cupo disponible' }}
-                        </button>
+                        <div class="flex items-center gap-2">
+                          <button
+                            type="button"
+                            (click)="startEditSchedule(c)"
+                            class="px-3 py-1.5 rounded-xl text-xs font-700 border border-border bg-cream text-charcoal-light hover:border-terracotta hover:text-terracotta cursor-pointer"
+                          >
+                            ✏️ Editar horario
+                          </button>
+                          <button
+                            type="button"
+                            (click)="toggleCupo(c.id)"
+                            class="px-3 py-1.5 rounded-xl text-xs font-700 border cursor-pointer"
+                            [ngClass]="
+                              c.cupoLleno
+                                ? 'bg-danger-soft text-danger border-danger-border'
+                                : 'bg-cream text-charcoal-light border-border'
+                            "
+                          >
+                            {{ c.cupoLleno ? '✕ Cupo lleno (clic para abrir)' : 'Cupo disponible' }}
+                          </button>
+                        </div>
                       </div>
+
+                      @if (editingScheduleId() === c.id) {
+                        <div class="bg-cream rounded-xl border border-border p-3 space-y-2.5">
+                          @if (scheduleError()) {
+                            <p class="text-xs text-danger font-600">{{ scheduleError() }}</p>
+                          }
+                          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                              <label class="block text-[10px] font-600 text-muted mb-1">Fecha</label>
+                              <input
+                                type="date"
+                                [(ngModel)]="editFecha"
+                                class="w-full px-3 py-1.5 rounded-lg border border-border bg-cream-light text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label class="block text-[10px] font-600 text-muted mb-1">
+                                Hora inicio
+                              </label>
+                              <input
+                                type="time"
+                                [(ngModel)]="editHoraInicio"
+                                class="w-full px-3 py-1.5 rounded-lg border border-border bg-cream-light text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label class="block text-[10px] font-600 text-muted mb-1">
+                                Hora fin
+                              </label>
+                              <input
+                                type="time"
+                                [(ngModel)]="editHoraFin"
+                                class="w-full px-3 py-1.5 rounded-lg border border-border bg-cream-light text-xs"
+                              />
+                            </div>
+                          </div>
+                          <div class="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              (click)="cancelEditSchedule()"
+                              class="px-3 py-1.5 rounded-lg border border-border text-xs font-600 text-muted cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              [disabled]="savingSchedule() || !editFecha || !editHoraInicio || !editHoraFin"
+                              (click)="saveSchedule(c.id)"
+                              class="px-4 py-1.5 rounded-lg bg-sage text-white text-xs font-700 cursor-pointer disabled:opacity-50"
+                            >
+                              {{ savingSchedule() ? 'Guardando...' : 'Guardar horario' }}
+                            </button>
+                          </div>
+                        </div>
+                      }
 
                       <div
                         class="flex items-center justify-between text-xs text-charcoal-light pt-2 border-t border-cream-divider"
@@ -793,6 +857,14 @@ export class SedePanelComponent implements OnInit, OnDestroy {
   readonly folioError = signal('');
   readonly folioResult = signal<any | null>(null);
 
+  // Edición de fecha/horario
+  readonly editingScheduleId = signal<number | null>(null);
+  readonly savingSchedule = signal(false);
+  readonly scheduleError = signal('');
+  editFecha = '';
+  editHoraInicio = '';
+  editHoraFin = '';
+
   ngOnInit(): void {
     this.subs.add(this.sedesService.sedes$.subscribe((sedes) => this.allSedes.set(sedes)));
     this.subs.add(
@@ -885,6 +957,44 @@ export class SedePanelComponent implements OnInit, OnDestroy {
 
   toggleCupo(id: number): void {
     this.campaignsService.toggleSedeCampaignCupo(id).subscribe();
+  }
+
+  startEditSchedule(campaign: SedeCampaign): void {
+    this.editingScheduleId.set(campaign.id);
+    this.scheduleError.set('');
+    this.editFecha = campaign.fecha;
+    this.editHoraInicio = campaign.horaInicio;
+    this.editHoraFin = campaign.horaFin;
+  }
+
+  cancelEditSchedule(): void {
+    this.editingScheduleId.set(null);
+    this.scheduleError.set('');
+  }
+
+  saveSchedule(id: number): void {
+    if (!this.editFecha || !this.editHoraInicio || !this.editHoraFin) return;
+    this.savingSchedule.set(true);
+    this.scheduleError.set('');
+
+    this.campaignsService
+      .updateSedeCampaignSchedule(id, {
+        fecha: this.editFecha,
+        horaInicio: this.editHoraInicio,
+        horaFin: this.editHoraFin,
+      })
+      .subscribe({
+        next: () => {
+          this.savingSchedule.set(false);
+          this.editingScheduleId.set(null);
+        },
+        error: (err) => {
+          this.savingSchedule.set(false);
+          this.scheduleError.set(
+            err?.error?.message || 'No se pudo actualizar la fecha u horario.',
+          );
+        },
+      });
   }
 
   buscarFolio(): void {

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
-import { catchError, delay, map, tap } from 'rxjs/operators';
+import { catchError, map, tap } from 'rxjs/operators';
 import {
   BOOKING_TIME_SLOTS,
   LANDING_IMAGES,
@@ -198,11 +198,22 @@ export class CampaignsService {
     id: number,
     schedule: UpdateSedeCampaignScheduleDto,
   ): Observable<SedeCampaign> {
-    return this.updateSedeCampaign(id, {
-      fecha: schedule.fecha,
-      horaInicio: schedule.horaInicio,
-      horaFin: schedule.horaFin,
-    });
+    return this.http
+      .patch<any>(`${this.apiUrl}/Campanas/${id}/horario`, {
+        fecha: schedule.fecha,
+        horaInicio: schedule.horaInicio,
+        horaFin: schedule.horaFin,
+      })
+      .pipe(
+        map((res) => this.mapApiToSedeCampaign(res)),
+        tap((updated) => {
+          const nextList = this.sedeCampaignsSubject
+            .getValue()
+            .map((c) => (c.id === id ? updated : c));
+          this.sedeCampaignsSubject.next(nextList);
+          this.loadFromBackend();
+        }),
+      );
   }
 
   toggleSedeCampaignCupo(id: number, idSede?: number): Observable<any> {
@@ -226,26 +237,6 @@ export class CampaignsService {
         estado,
       })
       .pipe(tap(() => this.loadFromBackend()));
-  }
-
-  updateSedeCampaign(id: number, patch: Partial<SedeCampaign>): Observable<SedeCampaign> {
-    const current = this.sedeCampaignsSubject.getValue();
-    const target = current.find((c) => c.id === id);
-
-    if (!target) {
-      return throwError(() => new Error(`Campaña de sede #${id} no encontrada.`));
-    }
-
-    const updated: SedeCampaign = { ...target, ...patch };
-    return of(structuredClone(updated)).pipe(
-      delay(200),
-      tap(() => {
-        const nextList = this.sedeCampaignsSubject
-          .getValue()
-          .map((c) => (c.id === id ? updated : c));
-        this.sedeCampaignsSubject.next(nextList);
-      }),
-    );
   }
 
   private mapApiToPublicCampaign(c: any): PublicCampaign {

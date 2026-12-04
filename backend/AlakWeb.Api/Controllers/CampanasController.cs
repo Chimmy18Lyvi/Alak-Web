@@ -26,6 +26,13 @@ namespace AlakWeb.Api.Controllers
         public List<string>? Requisitos { get; set; }
     }
 
+    public class ActualizarHorarioDto
+    {
+        public string Fecha { get; set; } = string.Empty;
+        public string HoraInicio { get; set; } = string.Empty;
+        public string HoraFin { get; set; } = string.Empty;
+    }
+
     public class CampanaResponseDto
     {
         public uint IdCampana { get; set; }
@@ -305,6 +312,53 @@ namespace AlakWeb.Api.Controllers
                 cupoDisponible = campana.CupoDisponible,
                 estado = campana.Estado
             });
+        }
+
+        // PATCH: api/Campanas/5/horario
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
+        [HttpPatch("{id}/horario")]
+        public async Task<ActionResult<CampanaResponseDto>> ActualizarHorario(
+            uint id,
+            [FromBody] ActualizarHorarioDto dto)
+        {
+            var campana = await _context.CampanaSaluds
+                .Include(c => c.IdSedeNavigation)
+                    .ThenInclude(s => s.IdMunicipioNavigation)
+                .Include(c => c.CampanaServicios)
+                .Include(c => c.RequisitosPrequirurgico)
+                .Include(c => c.Ubicacion)
+                    .ThenInclude(u => u!.IdMunicipioNavigation)
+                .FirstOrDefaultAsync(c => c.IdCampana == id);
+
+            if (campana == null)
+                return NotFound(new { message = "Campaña no encontrada." });
+
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId) ||
+                    campana.IdSede != claimSedeId)
+                    return Forbid();
+            }
+
+            if (!DateOnly.TryParse(dto.Fecha, out var nuevaFecha))
+                return BadRequest(new { message = "Fecha inválida. Usa formato YYYY-MM-DD." });
+
+            if (!TimeOnly.TryParse(dto.HoraInicio, out var horaInicio) ||
+                !TimeOnly.TryParse(dto.HoraFin, out var horaFin))
+            {
+                return BadRequest(new { message = "Formato de hora inválido. Usa HH:mm." });
+            }
+
+            if (horaFin <= horaInicio)
+                return BadRequest(new { message = "La hora de fin debe ser posterior a la hora de inicio." });
+
+            campana.FechaInicio = nuevaFecha;
+            campana.FechaFin = nuevaFecha;
+            campana.HoraApertura = horaInicio;
+            campana.HoraCierre = horaFin;
+
+            await _context.SaveChangesAsync();
+            return Ok(MapToDto(campana));
         }
 
         private static string NormalizarServicio(string? tipo)
