@@ -14,6 +14,7 @@ import {
   BookingConfirmation,
   BookingRequest,
   CreateSedeCampaignDto,
+  MyAppointment,
   PublicCampaign,
   PublicCampaignFilter,
   SedeCampaign,
@@ -236,6 +237,19 @@ export class CampaignsService {
       .patch<any>(`${this.apiUrl}/Citas/${encodeURIComponent(folio.trim().toUpperCase())}/estado`, {
         estado,
       })
+      .pipe(tap(() => this.loadFromBackend()));
+  }
+
+  getMisCitas(): Observable<MyAppointment[]> {
+    return this.http.get<MyAppointment[]>(`${this.apiUrl}/Citas/mis-citas`);
+  }
+
+  cancelarMiCita(folio: string): Observable<any> {
+    return this.http
+      .patch<any>(
+        `${this.apiUrl}/Citas/mis-citas/${encodeURIComponent(folio.trim().toUpperCase())}/cancelar`,
+        {},
+      )
       .pipe(tap(() => this.loadFromBackend()));
   }
 

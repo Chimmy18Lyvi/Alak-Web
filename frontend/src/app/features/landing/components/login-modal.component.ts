@@ -49,6 +49,14 @@ import { AuthService } from '../../../core/services';
                 >
                   Ir al Panel de Sede
                 </button>
+              } @else {
+                <button
+                  type="button"
+                  (click)="goToPanel('/mis-citas')"
+                  class="w-full py-3 rounded-xl bg-sage text-white font-700 hover:bg-sage-dark transition-colors cursor-pointer"
+                >
+                  Ver mis citas
+                </button>
               }
               <button
                 type="button"

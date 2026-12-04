@@ -247,6 +247,84 @@ namespace AlakWeb.Api.Controllers
 
             return Ok(new { folio = cita.Folio, estado = cita.Estado });
         }
+
+        // GET: api/Citas/mis-citas
+        [Authorize]
+        [HttpGet("mis-citas")]
+        public async Task<ActionResult<IEnumerable<object>>> GetMisCitas()
+        {
+            if (!uint.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Unauthorized(new { message = "Sesión inválida." });
+
+            var citas = await _context.Cita
+                .Include(c => c.IdCampanaNavigation)
+                    .ThenInclude(camp => camp.IdSedeNavigation)
+                .Include(c => c.IdCampanaNavigation)
+                    .ThenInclude(camp => camp.Ubicacion)
+                .Include(c => c.IdMascotaNavigation)
+                .Where(c => c.IdUsuario == userId)
+                .OrderByDescending(c => c.FechaReserva)
+                .ToListAsync();
+
+            return Ok(citas.Select(c => new
+            {
+                folio = c.Folio,
+                estado = c.Estado,
+                fechaReserva = c.FechaReserva.ToString("O"),
+                horario = c.HorarioSlot,
+                aceptaCompromisoAyuno = c.AceptaCompromisoAyuno,
+                campanaId = c.IdCampana,
+                campana = c.IdCampanaNavigation?.Titulo ?? "Campaña",
+                fechaCampana = c.IdCampanaNavigation?.FechaInicio.ToString("yyyy-MM-dd") ?? "",
+                horaCampana = c.IdCampanaNavigation != null
+                    ? $"{c.IdCampanaNavigation.HoraApertura:HH:mm} - {c.IdCampanaNavigation.HoraCierre:HH:mm}"
+                    : "",
+                sede = c.IdCampanaNavigation?.IdSedeNavigation?.Denominacion ?? "Sede Oficial",
+                direccion = c.IdCampanaNavigation?.Ubicacion?.Direccion
+                    ?? c.IdCampanaNavigation?.IdSedeNavigation?.DependenciaMunicipal
+                    ?? "Zona Metropolitana de Guadalajara",
+                mascota = new
+                {
+                    nombre = c.IdMascotaNavigation?.Nombre ?? "Mascota",
+                    especie = c.IdMascotaNavigation?.Especie ?? "PERRO",
+                    edadMeses = c.IdMascotaNavigation?.EdadAproxMeses ?? 12,
+                    pesoKg = c.IdMascotaNavigation?.PesoKg ?? 10.0m
+                }
+            }));
+        }
+
+        // PATCH: api/Citas/mis-citas/ALAK-GDL-2026-0102/cancelar
+        [Authorize]
+        [HttpPatch("mis-citas/{folio}/cancelar")]
+        public async Task<ActionResult<object>> CancelarMiCita(string folio)
+        {
+            if (!uint.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+                return Unauthorized(new { message = "Sesión inválida." });
+
+            var cita = await _context.Cita
+                .Include(c => c.IdCampanaNavigation)
+                .FirstOrDefaultAsync(c => c.Folio == folio.Trim().ToUpper());
+
+            if (cita == null)
+                return NotFound(new { message = "Cita no encontrada." });
+
+            if (cita.IdUsuario != userId)
+                return Forbid();
+
+            if (cita.Estado != "CONFIRMADA")
+                return BadRequest(new { message = "Solo se pueden cancelar citas con estado CONFIRMADA." });
+
+            cita.Estado = "CANCELADA";
+            if (cita.IdCampanaNavigation != null)
+            {
+                cita.IdCampanaNavigation.CupoDisponible += 1;
+                if (cita.IdCampanaNavigation.Estado == "CUPO_LLENO")
+                    cita.IdCampanaNavigation.Estado = "ACTIVA";
+            }
+
+            await _context.SaveChangesAsync();
+            return Ok(new { folio = cita.Folio, estado = cita.Estado });
+        }
     }
 
     public class AgendarPublicoDto

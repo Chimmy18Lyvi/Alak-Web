@@ -77,6 +77,13 @@ import { SedeRegisterModalComponent } from './components/sede-register-modal.com
                   </a>
                 }
 
+                <a
+                  routerLink="/mis-citas"
+                  class="px-3.5 py-2 rounded-xl border border-terracotta text-terracotta text-xs font-700 hover:bg-terracotta hover:text-white transition-colors whitespace-nowrap"
+                >
+                  Mis citas
+                </a>
+
                 <button
                   type="button"
                   (click)="logout()"
@@ -156,6 +163,13 @@ import { SedeRegisterModalComponent } from './components/sede-register-modal.com
                     Ir al Panel Sede
                   </a>
                 }
+                <a
+                  routerLink="/mis-citas"
+                  (click)="menuOpen.set(false)"
+                  class="block w-full text-center py-2.5 rounded-xl border border-terracotta text-terracotta text-sm font-600"
+                >
+                  Mis citas
+                </a>
                 <button
                   type="button"
                   (click)="logout(); menuOpen.set(false)"

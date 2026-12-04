@@ -32,6 +32,15 @@ export const routes: Routes = [
     title: "Alak' — Panel de Sede",
   },
   {
+    path: 'mis-citas',
+    canActivate: [
+      roleGuard(['USUARIO_REGISTRADO', 'REPRESENTANTE_DE_SEDE', 'ADMINISTRADOR_GENERAL']),
+    ],
+    loadComponent: () =>
+      import('./features/mis-citas/mis-citas.component').then((m) => m.MisCitasComponent),
+    title: "Alak' — Mis Citas",
+  },
+  {
     path: '**',
     redirectTo: '',
   },

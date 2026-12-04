@@ -117,3 +117,23 @@ export interface UpdateSedeCampaignScheduleDto {
   horaInicio: string;
   horaFin: string;
 }
+
+export interface MyAppointment {
+  folio: string;
+  estado: 'CONFIRMADA' | 'CANCELADA' | 'ATENDIDA' | 'NO_ASISTIO' | string;
+  fechaReserva: string;
+  horario?: string | null;
+  aceptaCompromisoAyuno: boolean;
+  campanaId: number;
+  campana: string;
+  fechaCampana: string;
+  horaCampana: string;
+  sede: string;
+  direccion: string;
+  mascota: {
+    nombre: string;
+    especie: string;
+    edadMeses: number;
+    pesoKg: number;
+  };
+}
