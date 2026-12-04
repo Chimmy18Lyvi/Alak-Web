@@ -6,8 +6,8 @@ import {
   REQUISITOS_OPCIONES_SEDE,
   TIPOS_SERVICIO_SEDE,
 } from '../../core/mocks';
-import { SedeCampaign, SedeCampaignMetrics } from '../../core/models';
-import { CampaignsService } from '../../core/services';
+import { Sede, SedeCampaign, SedeCampaignMetrics } from '../../core/models';
+import { CampaignsService, SedesService } from '../../core/services';
 
 @Component({
   selector: 'app-sede-panel',
@@ -16,24 +16,49 @@ import { CampaignsService } from '../../core/services';
   template: `
     <div class="flex h-screen bg-cream overflow-hidden">
       <!-- Sidebar -->
-      <aside class="w-56 shrink-0 bg-charcoal flex flex-col">
+      <aside class="w-60 shrink-0 bg-charcoal flex flex-col">
         <div class="px-5 py-5 border-b border-white/10">
           <div class="flex items-center gap-2.5 mb-3">
             <div
-              class="w-8 h-8 rounded-lg bg-gradient-to-br from-terracotta to-coral flex items-center justify-center text-white text-xs"
+              class="w-8 h-8 rounded-lg bg-gradient-to-br from-terracotta to-coral flex items-center justify-center text-white text-xs font-800"
             >
-              🐾
+              A'
             </div>
             <div>
               <p class="font-800 text-white text-sm">Alak'</p>
               <p class="text-[9px] text-white/40 font-500">Panel de Sede</p>
             </div>
           </div>
-          <div
-            class="flex items-center gap-1.5 bg-sage-tint/15 border border-sage-mid/40 rounded-xl px-2.5 py-1.5"
-          >
-            <span class="text-[10px] font-600 text-sage-light">★ Sede Verificada / Activa</span>
-          </div>
+
+          @if (verifiedSedes().length > 0) {
+            <div class="space-y-1.5">
+              <label class="block text-[9px] uppercase tracking-wider text-white/40 font-700">
+                Sede Aprobada Activa
+              </label>
+              <select
+                [ngModel]="selectedSedeId()"
+                (ngModelChange)="onSelectSede($event)"
+                class="w-full px-2.5 py-2 rounded-xl bg-white/10 border border-white/15 text-white text-xs font-600 focus:outline-none focus:border-terracotta"
+              >
+                @for (s of verifiedSedes(); track s.id) {
+                  <option [ngValue]="s.id" class="bg-charcoal text-white">
+                    {{ s.entidad }}
+                  </option>
+                }
+              </select>
+              <div
+                class="flex items-center gap-1.5 bg-sage-tint/15 border border-sage-mid/40 rounded-xl px-2.5 py-1"
+              >
+                <span class="text-[10px] font-600 text-sage-light">Sede Verificada / Activa</span>
+              </div>
+            </div>
+          } @else {
+            <div
+              class="bg-danger-soft/20 border border-danger-border/40 rounded-xl px-2.5 py-2 text-[10px] text-white/80"
+            >
+              No hay sedes aprobadas aún en MySQL.
+            </div>
+          }
         </div>
 
         <nav class="flex-1 px-3 py-4 space-y-1.5">
@@ -64,14 +89,16 @@ import { CampaignsService } from '../../core/services';
             "
           >
             <span>Validar Folios</span>
-            <span class="text-[10px]">🎟️</span>
+            <span class="text-[10px]">#</span>
           </button>
         </nav>
 
-        <div class="px-4 py-4 border-t border-white/10">
-          <p class="text-white text-xs font-600">Clínica Patitas</p>
-          <p class="text-white/40 text-[9px]">sede&#64;patitas.mx</p>
-        </div>
+        @if (activeSede(); as sede) {
+          <div class="px-4 py-4 border-t border-white/10">
+            <p class="text-white text-xs font-600 truncate">{{ sede.entidad }}</p>
+            <p class="text-white/40 text-[9px] truncate">{{ sede.email }}</p>
+          </div>
+        }
       </aside>
 
       <!-- Main -->
@@ -81,7 +108,9 @@ import { CampaignsService } from '../../core/services';
         >
           <div>
             <h1 class="font-800 text-charcoal text-lg">Gestión de Campañas y Citas</h1>
-            <p class="text-xs text-muted">Publica jornadas de salud animal y valida folios de asistencia</p>
+            <p class="text-xs text-muted">
+              Publica jornadas de salud animal y valida folios de asistencia
+            </p>
           </div>
           <div class="flex items-center gap-3 text-xs text-muted">
             <span>
@@ -138,8 +167,18 @@ import { CampaignsService } from '../../core/services';
           @if (activeTab() === 'nueva') {
             <div class="max-w-2xl space-y-4 bg-cream-light p-6 rounded-2xl border border-border">
               @if (saveError()) {
-                <div class="p-3 rounded-xl bg-danger-soft text-danger text-xs font-600 border border-danger-border">
+                <div
+                  class="p-3 rounded-xl bg-danger-soft text-danger text-xs font-600 border border-danger-border"
+                >
                   {{ saveError() }}
+                </div>
+              }
+
+              @if (saveSuccess()) {
+                <div
+                  class="p-3 rounded-xl bg-sage-soft text-sage text-xs font-600 border border-sage-border"
+                >
+                  {{ saveSuccess() }}
                 </div>
               }
 
@@ -238,6 +277,31 @@ import { CampaignsService } from '../../core/services';
                 </div>
               </div>
 
+              <div class="grid grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-600 text-charcoal-light mb-1">Modalidad de costo</label>
+                  <select
+                    [(ngModel)]="formCosto"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
+                  >
+                    <option value="gratuito">Gratuito</option>
+                    <option value="cuota">Cuota de recuperación</option>
+                  </select>
+                </div>
+                @if (formCosto === 'cuota') {
+                  <div>
+                    <label class="block text-xs font-600 text-charcoal-light mb-1">
+                      Monto cuota (MXN)
+                    </label>
+                    <input
+                      [(ngModel)]="formCuota"
+                      placeholder="Ej. 150"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
+                    />
+                  </div>
+                }
+              </div>
+
               <div>
                 <label class="block text-xs font-600 text-charcoal-light mb-1.5">
                   Requisitos para la mascota
@@ -263,30 +327,62 @@ import { CampaignsService } from '../../core/services';
               <div class="flex gap-3 pt-2 border-t border-border">
                 <button
                   type="button"
-                  [disabled]="!formTitle || !formTipo || !formMunicipio || !formFecha || saving()"
+                  [disabled]="
+                    !selectedSedeId() ||
+                    !formTitle ||
+                    !formTipo ||
+                    !formMunicipio ||
+                    !formFecha ||
+                    saving()
+                  "
                   (click)="saveCampaign()"
                   class="w-full py-2.5 rounded-xl bg-terracotta text-white text-sm font-700 disabled:opacity-40 cursor-pointer"
                 >
-                  {{ saving() ? 'Publicando en MySQL...' : 'Publicar campaña →' }}
+                  {{ saving() ? 'Publicando en MySQL...' : 'Publicar campaña' }}
                 </button>
               </div>
             </div>
           } @else if (activeTab() === 'activas') {
             <div class="space-y-4">
+              @if (campaigns().length === 0) {
+                <div class="bg-cream-light rounded-2xl border border-border p-10 text-center">
+                  <p class="text-sm font-700 text-charcoal mb-1">
+                    Esta sede aún no tiene campañas publicadas
+                  </p>
+                  <p class="text-xs text-muted mb-4">
+                    Crea la primera jornada desde la pestaña "+ Nueva campaña".
+                  </p>
+                  <button
+                    type="button"
+                    (click)="activeTab.set('nueva')"
+                    class="px-4 py-2 rounded-xl bg-terracotta text-white text-xs font-700 cursor-pointer"
+                  >
+                    + Crear campaña ahora
+                  </button>
+                </div>
+              }
+
               @for (c of campaigns(); track c.id) {
                 <div class="bg-cream-light rounded-2xl border border-border p-5 space-y-3">
                   <div class="flex items-start justify-between gap-4 flex-wrap">
                     <div>
                       <div class="flex items-center gap-2 mb-1">
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-700 border border-border uppercase">
+                        <span
+                          class="px-2.5 py-0.5 rounded-full text-[10px] font-700 border border-border uppercase"
+                        >
                           {{ c.status }}
                         </span>
-                        <span class="text-[10px] font-600 text-sage-mid bg-sage-tint px-2 py-0.5 rounded-full">
+                        <span
+                          class="text-[10px] font-600 text-sage-mid bg-sage-tint px-2 py-0.5 rounded-full"
+                        >
                           {{ c.municipio }}
+                        </span>
+                        <span class="text-[10px] font-600 text-muted">
+                          {{ c.tipo }}
                         </span>
                       </div>
                       <h3 class="font-700 text-charcoal text-base">{{ c.title }}</h3>
-                      <p class="text-xs text-muted">📍 {{ c.direccion }}</p>
+                      <p class="text-xs text-muted">{{ c.direccion }}</p>
                     </div>
 
                     <button
@@ -299,99 +395,64 @@ import { CampaignsService } from '../../core/services';
                           : 'bg-cream text-charcoal-light border-border'
                       "
                     >
-                      {{ c.cupoLleno ? '✕ Cupo lleno (clic para abrir)' : 'Cupo disponible' }}
+                      {{ c.cupoLleno ? 'Cupo lleno (clic para abrir)' : 'Cupo disponible' }}
                     </button>
                   </div>
 
-                  <div class="flex items-center justify-between text-xs text-charcoal-light">
-                    <span>🗓 {{ c.fecha }} · 🕐 {{ c.horaInicio }} – {{ c.horaFin }}</span>
-                    <span class="font-600 text-sage">
-                      {{ c.inscritos }}/{{ c.total }} inscritos ({{ c.total - c.inscritos }} libres)
+                  <div class="flex items-center justify-between text-xs text-charcoal-light pt-2 border-t border-cream-divider">
+                    <span>Fecha: {{ c.fecha }} | Horario: {{ c.horaInicio }} - {{ c.horaFin }}</span>
+                    <span class="font-700">
+                      Inscritos: {{ c.inscritos }} / {{ c.total }}
                     </span>
                   </div>
                 </div>
               }
             </div>
           } @else {
-            <!-- Buscador y validador de folios -->
-            <div class="max-w-xl space-y-4 bg-cream-light p-6 rounded-2xl border border-border">
-              <div>
-                <h2 class="font-700 text-charcoal text-base">Validación de Folio de Cita</h2>
-                <p class="text-xs text-muted">
-                  Ingresa el folio presentado por el tutor (ej. ALAK-GDL-2026-XXXX)
-                </p>
-              </div>
-
+            <!-- Validar Folio -->
+            <div class="max-w-lg bg-cream-light rounded-2xl border border-border p-6 space-y-4">
+              <h2 class="font-800 text-charcoal text-base">Validar Folio de Cita</h2>
               <div class="flex gap-2">
                 <input
-                  [(ngModel)]="folioQuery"
-                  (keyup.enter)="buscarFolio()"
-                  placeholder="ALAK-GDL-2026-0000"
-                  class="flex-1 px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm font-mono uppercase"
+                  [(ngModel)]="folioInput"
+                  placeholder="Ej. ALK-2026-0001"
+                  class="flex-1 px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm uppercase"
                 />
                 <button
                   type="button"
                   (click)="buscarFolio()"
-                  [disabled]="!folioQuery.trim() || searchingFolio()"
-                  class="px-5 py-2.5 rounded-xl bg-terracotta text-white text-sm font-700 disabled:opacity-40 cursor-pointer"
+                  class="px-4 py-2.5 rounded-xl bg-charcoal text-white text-xs font-700 cursor-pointer"
                 >
-                  {{ searchingFolio() ? 'Buscando...' : 'Buscar' }}
+                  Buscar
                 </button>
               </div>
 
               @if (folioError()) {
-                <div class="p-3 rounded-xl bg-danger-soft text-danger text-xs font-600 border border-danger-border">
-                  {{ folioError() }}
-                </div>
+                <p class="text-xs text-danger font-600">{{ folioError() }}</p>
               }
 
-              @if (folioResult(); as cita) {
-                <div class="p-4 rounded-xl bg-cream border border-border space-y-3">
-                  <div class="flex items-center justify-between">
-                    <span class="font-mono font-800 text-sm text-charcoal">{{ cita.folio }}</span>
-                    <span
-                      class="px-2.5 py-0.5 rounded-full text-[11px] font-700"
-                      [ngClass]="{
-                        'bg-sage-tint text-sage': cita.estado === 'CONFIRMADA' || cita.estado === 'ATENDIDA',
-                        'bg-danger-soft text-danger': cita.estado === 'CANCELADA' || cita.estado === 'NO_ASISTIO'
-                      }"
+              @if (folioData(); as f) {
+                <div class="p-4 rounded-xl bg-cream border border-border space-y-2 text-xs">
+                  <p><strong>Folio:</strong> {{ f.folio }}</p>
+                  <p><strong>Campaña:</strong> {{ f.campana }}</p>
+                  <p><strong>Mascota:</strong> {{ f.mascota }} ({{ f.especie }})</p>
+                  <p><strong>Estado actual:</strong> {{ f.estado }}</p>
+                  <div class="flex gap-2 pt-2">
+                    <button
+                      type="button"
+                      (click)="marcarFolio('ATENDIDA')"
+                      class="flex-1 py-2 rounded-xl bg-sage text-white font-700 cursor-pointer"
                     >
-                      {{ cita.estado }}
-                    </span>
+                      Marcar Atendida
+                    </button>
+                    <button
+                      type="button"
+                      (click)="marcarFolio('NO_ASISTIO')"
+                      class="flex-1 py-2 rounded-xl border border-danger text-danger font-700 cursor-pointer"
+                    >
+                      No Asistió
+                    </button>
                   </div>
-
-                  <div class="text-xs text-charcoal-light space-y-1">
-                    <p><strong>Campaña:</strong> {{ cita.campana }} ({{ cita.fechaCampana }})</p>
-                    <p>
-                      <strong>Mascota:</strong> {{ cita.mascota?.nombre }} ·
-                      {{ cita.mascota?.especie }} ({{ cita.mascota?.edadMeses }} meses,
-                      {{ cita.mascota?.pesoKg }} kg)
-                    </p>
-                    <p><strong>Tutor:</strong> {{ cita.tutor }}</p>
-                    <p>
-                      <strong>Compromiso de ayuno:</strong>
-                      {{ cita.aceptaCompromisoAyuno ? 'Sí aceptado' : 'No confirmado' }}
-                    </p>
-                  </div>
-
-                  @if (cita.estado === 'CONFIRMADA') {
-                    <div class="flex gap-2 pt-2 border-t border-border">
-                      <button
-                        type="button"
-                        (click)="cambiarEstadoFolio('ATENDIDA')"
-                        class="flex-1 py-2 rounded-xl bg-sage text-white text-xs font-700 cursor-pointer"
-                      >
-                        ✓ Marcar como Atendida
-                      </button>
-                      <button
-                        type="button"
-                        (click)="cambiarEstadoFolio('CANCELADA')"
-                        class="flex-1 py-2 rounded-xl border border-danger-border bg-danger-soft text-danger text-xs font-700 cursor-pointer"
-                      >
-                        ✕ Cancelar y liberar cupo
-                      </button>
-                    </div>
-                  }
                 </div>
               }
             </div>
@@ -403,12 +464,14 @@ import { CampaignsService } from '../../core/services';
 })
 export class SedePanelComponent implements OnInit {
   private readonly campaignsService = inject(CampaignsService);
+  private readonly sedesService = inject(SedesService);
 
   readonly activeTab = signal<'nueva' | 'activas' | 'folios'>('activas');
-  readonly campaigns = signal<SedeCampaign[]>([]);
-  readonly saving = signal(false);
-  readonly saveError = signal('');
+  readonly verifiedSedes = signal<Sede[]>([]);
+  readonly selectedSedeId = signal<number | null>(null);
+  readonly activeSede = signal<Sede | null>(null);
 
+  readonly campaigns = signal<SedeCampaign[]>([]);
   readonly metrics = signal<SedeCampaignMetrics>({
     activas: 0,
     borradores: 0,
@@ -419,102 +482,120 @@ export class SedePanelComponent implements OnInit {
     ocupacionPorcentaje: 0,
   });
 
-  readonly tiposServicio = TIPOS_SERVICIO_SEDE;
+  readonly saving = signal(false);
+  readonly saveError = signal<string | null>(null);
+  readonly saveSuccess = signal<string | null>(null);
+
   readonly municipios = MUNICIPIOS_ZMG;
+  readonly tiposServicio = TIPOS_SERVICIO_SEDE;
   readonly requisitosOpciones = REQUISITOS_OPCIONES_SEDE;
 
   formTitle = '';
   formTipo = '';
-  formMunicipio = '';
+  formMunicipio = 'Guadalajara';
   formDireccion = '';
+  formCupo = 30;
   formFecha = '';
-  formHoraInicio = '09:00';
-  formHoraFin = '13:00';
-  formCupo = 40;
-  formRequisitos: string[] = [];
+  formHoraInicio = '08:30';
+  formHoraFin = '14:00';
+  formCosto: 'gratuito' | 'cuota' = 'gratuito';
+  formCuota = '150';
+  formRequisitos: string[] = ['Ayuno de 8 a 12 horas', 'Mascota sana y limpia'];
 
-  // Buscador de folios
-  folioQuery = '';
-  readonly searchingFolio = signal(false);
-  readonly folioError = signal('');
-  readonly folioResult = signal<any | null>(null);
+  folioInput = '';
+  readonly folioData = signal<any | null>(null);
+  readonly folioError = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.campaignsService.sedeMetrics$.subscribe((m) => this.metrics.set(m));
     this.campaignsService.sedeCampaigns$.subscribe((list) => this.campaigns.set(list));
-    this.campaignsService.loadFromBackend();
+    this.campaignsService.sedeMetrics$.subscribe((m) => this.metrics.set(m));
+
+    this.sedesService.verifiedSedes$.subscribe((sedes) => {
+      this.verifiedSedes.set(sedes);
+      if (sedes.length > 0 && !this.selectedSedeId()) {
+        this.onSelectSede(sedes[0].id);
+      }
+    });
+  }
+
+  onSelectSede(id: number): void {
+    this.selectedSedeId.set(id);
+    const found = this.verifiedSedes().find((s) => s.id === id) ?? null;
+    this.activeSede.set(found);
+    if (found) {
+      this.formMunicipio = found.municipio || 'Guadalajara';
+    }
+    this.campaignsService.loadFromBackend(id);
   }
 
   toggleReq(req: string): void {
-    this.formRequisitos = this.formRequisitos.includes(req)
-      ? this.formRequisitos.filter((r) => r !== req)
-      : [...this.formRequisitos, req];
+    if (this.formRequisitos.includes(req)) {
+      this.formRequisitos = this.formRequisitos.filter((r) => r !== req);
+    } else {
+      this.formRequisitos = [...this.formRequisitos, req];
+    }
   }
 
   saveCampaign(): void {
+    const idSede = this.selectedSedeId();
+    if (!idSede || !this.formTitle.trim() || !this.formTipo || !this.formFecha) {
+      return;
+    }
+
     this.saving.set(true);
-    this.saveError.set('');
+    this.saveError.set(null);
+    this.saveSuccess.set(null);
 
     this.campaignsService
       .createSedeCampaign({
-        title: this.formTitle,
+        idSede,
+        title: this.formTitle.trim(),
         tipo: this.formTipo,
-        municipio: this.formMunicipio,
-        direccion: this.formDireccion,
+        municipio: this.formMunicipio || 'Guadalajara',
+        direccion: this.formDireccion.trim() || this.activeSede()?.entidad || 'Sede ZMG',
         fecha: this.formFecha,
         horaInicio: this.formHoraInicio,
         horaFin: this.formHoraFin,
-        costo: 'gratuito',
-        cuota: '',
-        total: this.formCupo,
+        costo: this.formCosto,
+        cuota: this.formCuota,
+        total: Number(this.formCupo) || 30,
         requisitos: this.formRequisitos,
-        asDraft: false,
       })
       .subscribe({
-        next: () => {
+        next: (created) => {
           this.saving.set(false);
+          this.saveSuccess.set(`Campaña "${created.title}" publicada correctamente en MySQL.`);
           this.formTitle = '';
           this.formDireccion = '';
-          this.formRequisitos = [];
           this.activeTab.set('activas');
         },
         error: (err) => {
           this.saving.set(false);
-          this.saveError.set(err.error || 'No se pudo guardar la campaña en MySQL.');
+          this.saveError.set(err.error?.message || 'Error al publicar la campaña en MySQL.');
         },
       });
   }
 
   toggleCupo(id: number): void {
-    this.campaignsService.toggleSedeCampaignCupo(id).subscribe();
+    this.campaignsService
+      .toggleSedeCampaignCupo(id, this.selectedSedeId() ?? undefined)
+      .subscribe();
   }
 
   buscarFolio(): void {
-    if (!this.folioQuery.trim()) return;
-    this.searchingFolio.set(true);
-    this.folioError.set('');
-    this.folioResult.set(null);
-
-    this.campaignsService.getFolioDetalle(this.folioQuery).subscribe({
-      next: (res) => {
-        this.searchingFolio.set(false);
-        this.folioResult.set(res);
-      },
-      error: () => {
-        this.searchingFolio.set(false);
-        this.folioError.set('No se encontró ninguna cita registrada con ese folio.');
-      },
+    if (!this.folioInput.trim()) return;
+    this.folioError.set(null);
+    this.folioData.set(null);
+    this.campaignsService.getFolioDetalle(this.folioInput).subscribe({
+      next: (data) => this.folioData.set(data),
+      error: () => this.folioError.set('No se encontró ningún registro con ese folio.'),
     });
   }
 
-  cambiarEstadoFolio(estado: 'ATENDIDA' | 'CANCELADA'): void {
-    const actual = this.folioResult();
-    if (!actual?.folio) return;
-
-    this.campaignsService.updateCitaEstado(actual.folio, estado).subscribe({
-      next: (res) => {
-        this.folioResult.set({ ...actual, estado: res.estado });
-      },
+  marcarFolio(estado: 'ATENDIDA' | 'NO_ASISTIO'): void {
+    if (!this.folioInput.trim()) return;
+    this.campaignsService.updateCitaEstado(this.folioInput, estado).subscribe({
+      next: () => this.buscarFolio(),
     });
   }
 }
