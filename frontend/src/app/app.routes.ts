@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { roleGuard } from './core/guards/role.guard';
 
 export const routes: Routes = [
   {
@@ -9,12 +10,14 @@ export const routes: Routes = [
   },
   {
     path: 'admin',
+    canActivate: [roleGuard(['ADMINISTRADOR_GENERAL'])],
     loadComponent: () =>
       import('./features/admin/admin-panel.component').then((m) => m.AdminPanelComponent),
     title: "Alak' — Panel de Administración",
   },
   {
     path: 'moderacion',
+    canActivate: [roleGuard(['ADMINISTRADOR_GENERAL'])],
     loadComponent: () =>
       import('./features/moderation/moderation-panel.component').then(
         (m) => m.ModerationPanelComponent,
@@ -23,6 +26,7 @@ export const routes: Routes = [
   },
   {
     path: 'sede',
+    canActivate: [roleGuard(['REPRESENTANTE_DE_SEDE', 'ADMINISTRADOR_GENERAL'])],
     loadComponent: () =>
       import('./features/sede/sede-panel.component').then((m) => m.SedePanelComponent),
     title: "Alak' — Panel de Sede",

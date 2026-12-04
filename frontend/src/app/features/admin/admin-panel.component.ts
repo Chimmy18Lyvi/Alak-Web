@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminSedeMetrics, Sede, SedeStatus } from '../../core/models';
-import { SedesService } from '../../core/services';
+import { AuthService, SedesService } from '../../core/services';
 
 @Component({
   selector: 'app-admin-panel',
@@ -35,7 +35,7 @@ import { SedesService } from '../../core/services';
           </div>
         </nav>
 
-        <div class="px-4 py-4 border-t border-white/10">
+        <div class="px-4 py-4 border-t border-white/10 space-y-2.5">
           <div class="flex items-center gap-2.5">
             <div
               class="w-7 h-7 rounded-full bg-terracotta flex items-center justify-center text-white text-[10px] font-700"
@@ -43,10 +43,21 @@ import { SedesService } from '../../core/services';
               A
             </div>
             <div class="min-w-0">
-              <p class="text-white text-xs font-600 truncate">Admin General</p>
-              <p class="text-white/40 text-[9px] truncate">admin&#64;alak.mx</p>
+              <p class="text-white text-xs font-600 truncate">
+                {{ currentUser()?.nombre || 'Admin General' }}
+              </p>
+              <p class="text-white/40 text-[9px] truncate">
+                {{ currentUser()?.correo || 'admin&#64;alak.mx' }}
+              </p>
             </div>
           </div>
+          <button
+            type="button"
+            (click)="logout()"
+            class="w-full py-1.5 rounded-lg border border-white/15 text-[11px] font-600 text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            Cerrar sesión
+          </button>
         </div>
       </aside>
 
@@ -282,7 +293,10 @@ import { SedesService } from '../../core/services';
   `,
 })
 export class AdminPanelComponent implements OnInit {
+  private readonly authService = inject(AuthService);
   private readonly sedesService = inject(SedesService);
+
+  readonly currentUser = this.authService.currentUser;
 
   readonly sedes = signal<Sede[]>([]);
   readonly selected = signal<Sede | null>(null);
@@ -342,5 +356,9 @@ export class AdminPanelComponent implements OnInit {
       this.showRejectForm.set(false);
       this.loadSedes();
     });
+  }
+
+  logout(): void {
+    this.authService.logout();
   }
 }

@@ -1,6 +1,7 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
-import { delay, map, tap } from 'rxjs/operators';
+import { catchError, delay, map, tap } from 'rxjs/operators';
 import { MOCK_SEDES } from '../mocks';
 import { AdminSedeMetrics, Sede, SedeFilter, SedeRegistrationDto } from '../models';
 
@@ -8,6 +9,9 @@ import { AdminSedeMetrics, Sede, SedeFilter, SedeRegistrationDto } from '../mode
   providedIn: 'root',
 })
 export class SedesService {
+  private readonly http = inject(HttpClient);
+  private readonly apiUrl = 'http://localhost:5164/api/Sedes';
+
   private readonly sedesSubject = new BehaviorSubject<Sede[]>(structuredClone(MOCK_SEDES));
 
   readonly sedes$: Observable<Sede[]> = this.sedesSubject.asObservable();
@@ -25,10 +29,25 @@ export class SedesService {
     })),
   );
 
+  constructor() {
+    this.loadFromBackend();
+  }
+
+  loadFromBackend(): void {
+    this.http.get<any[]>(this.apiUrl).subscribe({
+      next: (data) => {
+        if (data && data.length > 0) {
+          this.sedesSubject.next(data.map((s) => this.mapApiToSede(s)));
+        }
+      },
+      error: (err) => console.warn('Usando catálogo local de sedes:', err.message),
+    });
+  }
+
   /** Reads and filters sedes in memory with simulated 300ms latency. */
   getSedes(filter?: SedeFilter): Observable<Sede[]> {
     const filtered = this.applyFilter(this.sedesSubject.getValue(), filter);
-    return of(structuredClone(filtered)).pipe(delay(300));
+    return of(structuredClone(filtered)).pipe(delay(100));
   }
 
   /** Returns only verified/approved sedes. */
@@ -39,40 +58,82 @@ export class SedesService {
   /** Reads a single sede by ID. */
   getSedeById(id: number): Observable<Sede | undefined> {
     const found = this.sedesSubject.getValue().find((s) => s.id === id);
-    return of(found ? structuredClone(found) : undefined).pipe(delay(300));
+    return of(found ? structuredClone(found) : undefined).pipe(delay(100));
   }
 
-  /** Registers a new sede application with pending verification status in memory. */
+  /** Registers a new sede application in MySQL via POST /api/Sedes/solicitud. */
   registerSede(dto: SedeRegistrationDto): Observable<Sede> {
-    const formattedDate = new Date().toLocaleDateString('es-MX', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-
-    const newSede: Sede = {
-      id: Date.now(),
-      fechaIngreso: formattedDate,
-      entidad: dto.orgName,
-      tipo: dto.type,
-      contacto: dto.contactName,
-      telefono: dto.phone,
-      email: dto.email,
-      municipio: dto.municipio,
-      direccion: dto.address,
-      cedula: dto.cedula,
-      responsable: dto.contactName,
-      status: 'pendiente',
-      docs: { acta: 'pendiente', cedula: 'pendiente' },
-    };
-
-    return of(newSede).pipe(
-      delay(300),
+    return this.http.post<any>(`${this.apiUrl}/solicitud`, dto).pipe(
+      map((res): Sede => ({
+        id: res.id,
+        fechaIngreso: res.fechaIngreso || this.formatToday(),
+        entidad: res.entidad || dto.orgName,
+        tipo: res.tipo || dto.type,
+        contacto: res.responsable || dto.contactName,
+        telefono: res.telefono || dto.phone,
+        email: res.email || dto.email,
+        municipio: res.municipio || dto.municipio,
+        direccion: res.direccion || dto.address,
+        cedula: res.cedula || dto.cedula,
+        responsable: res.responsable || dto.contactName,
+        status: 'pendiente',
+        docs: { acta: 'pendiente', cedula: 'pendiente' },
+      })),
       tap((created) => {
         const current = this.sedesSubject.getValue();
         this.sedesSubject.next([created, ...current]);
       }),
+      catchError((err) => {
+        console.error('Error al registrar sede en MySQL:', err);
+        return throwError(
+          () => new Error(err?.error?.message || 'No se pudo enviar la solicitud de sede.'),
+        );
+      }),
     );
+  }
+
+  private mapApiToSede(s: any): Sede {
+    const estadoRaw = String(s.estado || 'PENDIENTE').toUpperCase();
+    const status =
+      estadoRaw === 'APROBADA'
+        ? 'aprobada'
+        : estadoRaw === 'RECHAZADA'
+          ? 'rechazada'
+          : 'pendiente';
+
+    const tipoMap: Record<string, string> = {
+      ORGANIZACION_CIVIL: 'Organización civil (OSC)',
+      CLINICA_PARTICULAR: 'Clínica veterinaria acreditada',
+      DEPENDENCIA_GOBIERNO: 'Dependencia municipal',
+    };
+
+    return {
+      id: s.idSede,
+      fechaIngreso: s.fechaSolicitud ? String(s.fechaSolicitud).slice(0, 10) : this.formatToday(),
+      entidad: s.denominacion,
+      tipo: tipoMap[s.tipoSede] || s.tipoSede || 'Clínica veterinaria acreditada',
+      contacto: s.nombramientoOficial || s.denominacion,
+      telefono: s.telefono || '',
+      email: s.correoOficial || '',
+      municipio: s.idMunicipioNavigation?.nombre || 'Guadalajara',
+      direccion: s.avisoFuncionamiento || s.dependenciaMunicipal || 'ZMG, Jalisco',
+      cedula: s.cedulaProfesional || 'PENDIENTE',
+      responsable: s.nombramientoOficial || s.denominacion,
+      status,
+      docs: {
+        acta: status === 'aprobada' ? 'aprobada' : status === 'rechazada' ? 'rechazada' : 'pendiente',
+        cedula: status === 'aprobada' ? 'aprobada' : status === 'rechazada' ? 'rechazada' : 'pendiente',
+      },
+      motivoRechazo: s.motivoRechazo || undefined,
+    };
+  }
+
+  private formatToday(): string {
+    return new Date().toLocaleDateString('es-MX', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
   }
 
   /** Approves a sede application and marks attached documents as approved in memory. */

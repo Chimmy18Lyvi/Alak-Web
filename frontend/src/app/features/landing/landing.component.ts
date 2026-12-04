@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { LANDING_IMAGES, MUNICIPIOS_ZMG } from '../../core/mocks';
 import {
   BookingConfirmation,
@@ -9,12 +11,20 @@ import {
   ImpactStat,
   PublicCampaign,
 } from '../../core/models';
-import { CampaignsService, MetricsService, SedesService } from '../../core/services';
+import { AuthService, CampaignsService, MetricsService } from '../../core/services';
+import { LoginModalComponent } from './components/login-modal.component';
+import { SedeRegisterModalComponent } from './components/sede-register-modal.component';
 
 @Component({
   selector: 'app-landing',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    LoginModalComponent,
+    SedeRegisterModalComponent,
+  ],
   template: `
     <div class="min-h-screen bg-cream">
       <!-- Navbar -->
@@ -36,15 +46,141 @@ import { CampaignsService, MetricsService, SedesService } from '../../core/servi
             </div>
 
             <div class="hidden lg:flex items-center gap-2.5">
+              @if (currentUser(); as user) {
+                <div
+                  class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-border bg-cream text-xs"
+                >
+                  <span class="w-2 h-2 rounded-full bg-sage"></span>
+                  <span class="font-700 text-charcoal">{{ user.nombre }}</span>
+                  <span class="text-muted">· {{ formatRolShort(user.rol) }}</span>
+                </div>
+
+                @if (user.rol === 'ADMINISTRADOR_GENERAL') {
+                  <a
+                    routerLink="/admin"
+                    class="px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-700 hover:bg-sage-dark transition-colors whitespace-nowrap"
+                  >
+                    Panel Admin
+                  </a>
+                  <a
+                    routerLink="/sede"
+                    class="px-3.5 py-2 rounded-xl border border-sage text-sage text-xs font-700 hover:bg-sage hover:text-white transition-colors whitespace-nowrap"
+                  >
+                    Sedes
+                  </a>
+                } @else if (user.rol === 'REPRESENTANTE_DE_SEDE') {
+                  <a
+                    routerLink="/sede"
+                    class="px-3.5 py-2 rounded-xl bg-sage text-white text-xs font-700 hover:bg-sage-dark transition-colors whitespace-nowrap"
+                  >
+                    Panel Sede
+                  </a>
+                }
+
+                <button
+                  type="button"
+                  (click)="logout()"
+                  class="px-3.5 py-2 rounded-xl border border-border bg-cream-light text-charcoal-light text-xs font-600 hover:border-danger hover:text-danger transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Cerrar sesión
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  (click)="showLoginModal.set(true)"
+                  class="px-4 py-2 rounded-xl border border-border bg-cream-light text-charcoal-light text-sm font-600 hover:border-terracotta hover:text-terracotta transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Iniciar Sesión
+                </button>
+              }
+
               <button
                 type="button"
                 (click)="showRegisterModal.set(true)"
-                class="px-4 py-2 rounded-xl border-2 border-sage text-sage text-sm font-600 hover:bg-sage hover:text-white transition-colors cursor-pointer"
+                class="px-4 py-2 rounded-xl border-2 border-sage text-sage text-sm font-600 hover:bg-sage hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
                 Publicar Sede
               </button>
             </div>
+
+            <!-- Hamburger mobile -->
+            <button
+              type="button"
+              (click)="menuOpen.set(!menuOpen())"
+              aria-label="Abrir menú"
+              class="lg:hidden w-9 h-9 flex flex-col items-center justify-center gap-1.5 rounded-lg hover:bg-cream-surface transition-colors cursor-pointer"
+            >
+              <span
+                class="w-5 h-0.5 bg-charcoal transition-all"
+                [ngClass]="{ 'rotate-45 translate-y-2': menuOpen() }"
+              ></span>
+              <span
+                class="w-5 h-0.5 bg-charcoal transition-all"
+                [ngClass]="{ 'opacity-0': menuOpen() }"
+              ></span>
+              <span
+                class="w-5 h-0.5 bg-charcoal transition-all"
+                [ngClass]="{ '-rotate-45 -translate-y-2': menuOpen() }"
+              ></span>
+            </button>
           </div>
+
+          @if (menuOpen()) {
+            <div class="lg:hidden border-t border-border py-4 space-y-2">
+              @if (currentUser(); as user) {
+                <div class="px-3 py-2 rounded-xl bg-cream border border-border text-xs">
+                  <p class="font-700 text-charcoal">{{ user.nombre }}</p>
+                  <p class="text-muted">{{ user.correo }} · {{ formatRolShort(user.rol) }}</p>
+                </div>
+                @if (user.rol === 'ADMINISTRADOR_GENERAL') {
+                  <a
+                    routerLink="/admin"
+                    (click)="menuOpen.set(false)"
+                    class="block w-full text-center py-2.5 rounded-xl bg-sage text-white text-sm font-600"
+                  >
+                    Ir al Panel Admin
+                  </a>
+                  <a
+                    routerLink="/sede"
+                    (click)="menuOpen.set(false)"
+                    class="block w-full text-center py-2.5 rounded-xl border border-sage text-sage text-sm font-600"
+                  >
+                    Ver Sedes
+                  </a>
+                } @else if (user.rol === 'REPRESENTANTE_DE_SEDE') {
+                  <a
+                    routerLink="/sede"
+                    (click)="menuOpen.set(false)"
+                    class="block w-full text-center py-2.5 rounded-xl bg-sage text-white text-sm font-600"
+                  >
+                    Ir al Panel Sede
+                  </a>
+                }
+                <button
+                  type="button"
+                  (click)="logout(); menuOpen.set(false)"
+                  class="w-full py-2.5 rounded-xl bg-cream border border-border text-danger text-sm font-600 cursor-pointer"
+                >
+                  Cerrar sesión
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  (click)="showLoginModal.set(true); menuOpen.set(false)"
+                  class="w-full py-2.5 rounded-xl bg-cream border border-border text-charcoal-light text-sm font-600 cursor-pointer hover:border-terracotta hover:text-terracotta transition-colors"
+                >
+                  Iniciar Sesión
+                </button>
+              }
+              <button
+                type="button"
+                (click)="showRegisterModal.set(true); menuOpen.set(false)"
+                class="w-full py-2.5 rounded-xl border-2 border-sage text-sage text-sm font-600 cursor-pointer"
+              >
+                Publicar Sede
+              </button>
+            </div>
+          }
         </div>
       </header>
 
@@ -488,69 +624,34 @@ import { CampaignsService, MetricsService, SedesService } from '../../core/servi
         </div>
       }
 
-      <!-- Quick Sede Register Modal -->
+      <!-- Login / Signup Modal (Figma) -->
+      @if (showLoginModal()) {
+        <app-login-modal
+          (closed)="showLoginModal.set(false)"
+          (switchToSedeRegister)="showRegisterModal.set(true)"
+        />
+      }
+
+      <!-- Sede Register Modal (Figma 2-step) -->
       @if (showRegisterModal()) {
-        <div
-          class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-charcoal/60 backdrop-blur-sm"
-          (click)="showRegisterModal.set(false)"
-        >
-          <div
-            class="bg-cream-light w-full max-w-md rounded-3xl border border-border shadow-2xl p-6 space-y-3"
-            (click)="$event.stopPropagation()"
-          >
-            <div class="flex items-center justify-between">
-              <h3 class="font-800 text-charcoal text-lg">Registrar sede</h3>
-              <button
-                type="button"
-                (click)="showRegisterModal.set(false)"
-                class="w-8 h-8 rounded-full bg-cream-surface cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-            @if (sedeRegistered()) {
-              <p class="text-sm text-sage font-600 py-4 text-center">
-                ¡Solicitud enviada! Ya puedes revisarla en el panel /admin.
-              </p>
-            } @else {
-              <input
-                [(ngModel)]="registerOrgName"
-                placeholder="Nombre de la clínica u organización"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
-              />
-              <input
-                [(ngModel)]="registerContact"
-                placeholder="Responsable veterinario"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
-              />
-              <input
-                [(ngModel)]="registerEmail"
-                type="email"
-                placeholder="correo@clinica.mx"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
-              />
-              <button
-                type="button"
-                [disabled]="!registerOrgName || !registerContact || !registerEmail"
-                (click)="submitSedeRegistration()"
-                class="w-full py-2.5 rounded-xl bg-terracotta text-white font-700 text-sm disabled:opacity-40 cursor-pointer"
-              >
-                Enviar solicitud
-              </button>
-            }
-          </div>
-        </div>
+        <app-sede-register-modal
+          [municipiosOptions]="municipiosOptions()"
+          (closed)="showRegisterModal.set(false)"
+        />
       }
     </div>
   `,
 })
-export class LandingComponent implements OnInit {
+export class LandingComponent implements OnInit, OnDestroy {
+  private readonly authService = inject(AuthService);
   private readonly campaignsService = inject(CampaignsService);
   private readonly metricsService = inject(MetricsService);
-  private readonly sedesService = inject(SedesService);
+
+  private campaignsSub?: Subscription;
 
   readonly images = LANDING_IMAGES;
   readonly municipiosZmg = MUNICIPIOS_ZMG;
+  readonly currentUser = this.authService.currentUser;
 
   readonly filteredCampaigns = signal<PublicCampaign[]>([]);
   readonly impactStats = signal<ImpactStat[]>([]);
@@ -563,10 +664,11 @@ export class LandingComponent implements OnInit {
   readonly loading = signal<boolean>(true);
   readonly openFaqIndex = signal<number | null>(null);
 
+  readonly menuOpen = signal<boolean>(false);
   readonly selectedCampaign = signal<PublicCampaign | null>(null);
   readonly bookingConfirmation = signal<BookingConfirmation | null>(null);
+  readonly showLoginModal = signal<boolean>(false);
   readonly showRegisterModal = signal<boolean>(false);
-  readonly sedeRegistered = signal<boolean>(false);
 
   filterMunicipio = 'Todos los municipios';
   filterServicio = 'Todos los servicios';
@@ -576,10 +678,6 @@ export class LandingComponent implements OnInit {
   bookingPetName = '';
   bookingPetSpecies = '';
 
-  registerOrgName = '';
-  registerContact = '';
-  registerEmail = '';
-
   ngOnInit(): void {
     this.campaignsService.getCatalogOptions().subscribe((opts) => {
       this.municipiosOptions.set(opts.municipios);
@@ -588,11 +686,23 @@ export class LandingComponent implements OnInit {
       this.bookingSlots.set(opts.slots);
     });
 
+    this.campaignsSub = this.campaignsService.municipios$.subscribe((m) => {
+      if (m.length > 0) this.municipiosOptions.set(m);
+    });
+
     this.metricsService.getImpactStats().subscribe((stats) => this.impactStats.set(stats));
     this.metricsService.getClinicalRequirements().subscribe((reqs) => this.requirements.set(reqs));
     this.metricsService.getFaqs().subscribe((items) => this.faqs.set(items));
 
-    this.applyFilters();
+    this.campaignsSub.add(
+      this.campaignsService.publicCampaigns$.subscribe(() => {
+        this.applyFilters();
+      }),
+    );
+  }
+
+  ngOnDestroy(): void {
+    this.campaignsSub?.unsubscribe();
   }
 
   applyFilters(): void {
@@ -655,22 +765,19 @@ export class LandingComponent implements OnInit {
       .subscribe((conf) => this.bookingConfirmation.set(conf));
   }
 
-  submitSedeRegistration(): void {
-    this.sedesService
-      .registerSede({
-        orgName: this.registerOrgName,
-        type: 'Clínica veterinaria acreditada',
-        address: 'ZMG, Jalisco',
-        municipio: 'Guadalajara',
-        phone: '33 0000 0000',
-        email: this.registerEmail,
-        cedula: 'PENDIENTE',
-        services: ['Esterilización'],
-        contactName: this.registerContact,
-      })
-      .subscribe(() => {
-        this.sedeRegistered.set(true);
-      });
+  logout(): void {
+    this.authService.logout();
+  }
+
+  formatRolShort(rol: string): string {
+    switch (rol) {
+      case 'ADMINISTRADOR_GENERAL':
+        return 'Admin';
+      case 'REPRESENTANTE_DE_SEDE':
+        return 'Sede';
+      default:
+        return 'Ciudadano';
+    }
   }
 
   scrollTo(id: string): void {

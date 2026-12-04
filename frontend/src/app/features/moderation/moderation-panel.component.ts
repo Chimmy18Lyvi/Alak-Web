@@ -6,7 +6,7 @@ import {
   ModerationCampaignStatus,
   ModerationMetrics,
 } from '../../core/models';
-import { ModerationService } from '../../core/services';
+import { AuthService, ModerationService } from '../../core/services';
 
 @Component({
   selector: 'app-moderation-panel',
@@ -39,9 +39,22 @@ import { ModerationService } from '../../core/services';
           </div>
         </nav>
 
-        <div class="px-4 py-4 border-t border-white/10">
-          <p class="text-white text-xs font-600">Admin General</p>
-          <p class="text-white/40 text-[9px]">admin&#64;alak.mx</p>
+        <div class="px-4 py-4 border-t border-white/10 space-y-2.5">
+          <div>
+            <p class="text-white text-xs font-600 truncate">
+              {{ currentUser()?.nombre || 'Admin General' }}
+            </p>
+            <p class="text-white/40 text-[9px] truncate">
+              {{ currentUser()?.correo || 'admin&#64;alak.mx' }}
+            </p>
+          </div>
+          <button
+            type="button"
+            (click)="logout()"
+            class="w-full py-1.5 rounded-lg border border-white/15 text-[11px] font-600 text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            Cerrar sesión
+          </button>
         </div>
       </aside>
 
@@ -235,7 +248,10 @@ import { ModerationService } from '../../core/services';
   `,
 })
 export class ModerationPanelComponent implements OnInit {
+  private readonly authService = inject(AuthService);
   private readonly moderationService = inject(ModerationService);
+
+  readonly currentUser = this.authService.currentUser;
 
   readonly campaigns = signal<AuditCampaign[]>([]);
   readonly selected = signal<AuditCampaign | null>(null);
@@ -305,5 +321,9 @@ export class ModerationPanelComponent implements OnInit {
       this.selected.set(updated);
       this.loadCampaigns();
     });
+  }
+
+  logout(): void {
+    this.authService.logout();
   }
 }

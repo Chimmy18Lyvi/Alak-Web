@@ -79,6 +79,7 @@ export type SedeCampaignStatus = 'activa' | 'borrador' | 'finalizada';
 
 export interface SedeCampaign {
   id: number;
+  idSede?: number;
   title: string;
   tipo: string;
   municipio: string;
@@ -96,6 +97,7 @@ export interface SedeCampaign {
 }
 
 export interface CreateSedeCampaignDto {
+  idSede?: number;
   title: string;
   tipo: string;
   municipio: string;

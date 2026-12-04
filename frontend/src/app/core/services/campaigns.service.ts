@@ -1,4 +1,4 @@
-﻿import { Injectable, inject } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, delay, map, tap } from 'rxjs/operators';
@@ -48,6 +48,8 @@ export class CampaignsService {
 
   readonly bookings$: Observable<BookingConfirmation[]> =
     this.bookingsSubject.asObservable();
+
+  readonly municipios$: Observable<string[]> = this.municipiosSubject.asObservable();
 
   readonly sedeMetrics$: Observable<SedeCampaignMetrics> = this.sedeCampaigns$.pipe(
     map((campaigns) => {
@@ -167,6 +169,7 @@ export class CampaignsService {
 
   createSedeCampaign(dto: CreateSedeCampaignDto): Observable<SedeCampaign> {
     const payload = {
+      idSede: dto.idSede,
       titulo: dto.title,
       descripcion: `${dto.tipo} en ${dto.direccion} (${dto.municipio})`,
       fechaInicio: dto.fecha,
@@ -184,6 +187,7 @@ export class CampaignsService {
       tap(() => this.loadFromBackend()),
       map((res) => ({
         id: res.idCampana,
+        idSede: dto.idSede,
         title: res.titulo,
         tipo: dto.tipo,
         municipio: dto.municipio,
@@ -302,6 +306,7 @@ export class CampaignsService {
 
     return {
       id: c.idCampana,
+      idSede: c.idSede,
       title: c.titulo,
       tipo: 'Esterilización',
       municipio: c.idSedeNavigation?.idMunicipioNavigation?.nombre || 'Guadalajara',
