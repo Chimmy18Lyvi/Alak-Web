@@ -43,19 +43,9 @@ namespace AlakWeb.Api.Controllers
         [HttpPost]
         public async Task<ActionResult<Citum>> PostCita(Citum cita)
         {
-            var campana = await _context.CampanaSaluds.FindAsync(cita.IdCampana);
-            if (campana == null) return BadRequest("La campaña especificada no existe.");
-            if (campana.CupoDisponible == 0) return BadRequest("La campaña ya no tiene cupo disponible.");
-
             if (string.IsNullOrWhiteSpace(cita.Folio))
             {
                 cita.Folio = $"ALAK-GDL-{DateTime.Now:yyyy}-{Random.Shared.Next(1000, 9999)}";
-            }
-
-            campana.CupoDisponible -= 1;
-            if (campana.CupoDisponible == 0)
-            {
-                campana.Estado = "CUPO_LLENO";
             }
 
             _context.Cita.Add(cita);
@@ -63,5 +53,160 @@ namespace AlakWeb.Api.Controllers
 
             return CreatedAtAction(nameof(GetCita), new { folio = cita.Folio }, cita);
         }
+
+        // POST: api/Citas/agendar-publico
+        [HttpPost("agendar-publico")]
+        public async Task<ActionResult<object>> AgendarCitaPublica([FromBody] AgendarPublicoDto dto)
+        {
+            var campana = await _context.CampanaSaluds
+                .Include(c => c.IdSedeNavigation)
+                .FirstOrDefaultAsync(c => c.IdCampana == dto.CampaignId);
+
+            if (campana == null) return BadRequest("La campaña especificada no existe.");
+            if (campana.CupoDisponible == 0) return BadRequest("La campaña ya no tiene cupo disponible.");
+
+            // Obtiene el primer usuario disponible (o crea uno ciudadano por defecto si la tabla está vacía)
+            var usuario = await _context.Usuarios.FirstOrDefaultAsync();
+            if (usuario == null)
+            {
+                usuario = new Usuario
+                {
+                    Nombre = "Ciudadano Alak",
+                    Correo = "ciudadano@alak.mx",
+                    ContrasenaHash = "demo123",
+                    Rol = "USUARIO_REGISTRADO",
+                    Activo = true,
+                    AceptaPolitica = true,
+                    CorreoConfirmado = true,
+                    FechaRegistro = DateTime.Now
+                };
+                _context.Usuarios.Add(usuario);
+                await _context.SaveChangesAsync();
+            }
+
+            // Crea el registro de la mascota tolerando campos opcionales/nulos
+            var species = dto.PetSpecies ?? "PERRO";
+            var ageStr = dto.PetAge ?? "";
+            var weightStr = dto.PetWeight ?? "";
+
+            var mascota = new Mascotum
+            {
+                IdUsuario = usuario.IdUsuario,
+                Nombre = string.IsNullOrWhiteSpace(dto.PetName) ? "Mascota" : dto.PetName,
+                Especie = species.ToUpper().Contains("GATO") ? "GATO" : "PERRO",
+                EdadAproxMeses = ushort.TryParse(new string(ageStr.Where(char.IsDigit).ToArray()), out var m) && m > 0 ? m : (ushort)12,
+                PesoKg = decimal.TryParse(new string(weightStr.Where(c => char.IsDigit(c) || c == '.').ToArray()), out var p) && p > 0 ? p : 10.0m
+            };
+            _context.Mascota.Add(mascota);
+            await _context.SaveChangesAsync();
+
+            var folio = $"ALAK-GDL-{DateTime.Now:yyyy}-{Random.Shared.Next(1000, 9999)}";
+            var nuevaCita = new Citum
+            {
+                Folio = folio,
+                IdUsuario = usuario.IdUsuario,
+                IdCampana = campana.IdCampana,
+                IdMascota = mascota.IdMascota,
+                FechaReserva = DateTime.Now,
+                Estado = "CONFIRMADA",
+                AceptaCompromisoAyuno = dto.Fasting
+            };
+
+            campana.CupoDisponible -= 1;
+            if (campana.CupoDisponible == 0) campana.Estado = "CUPO_LLENO";
+
+            _context.Cita.Add(nuevaCita);
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                folio = nuevaCita.Folio,
+                campaignId = campana.IdCampana,
+                campaignTitle = campana.Titulo,
+                location = campana.IdSedeNavigation?.Denominacion ?? "Sede ZMG",
+                date = campana.FechaInicio.ToString("yyyy-MM-dd"),
+                slot = dto.Slot,
+                createdAt = nuevaCita.FechaReserva.ToString("O")
+            });
+        }
+
+        // GET: api/Citas/detalle/ALAK-GDL-2026-0102
+        [HttpGet("detalle/{folio}")]
+        public async Task<ActionResult<object>> GetDetalleFolio(string folio)
+        {
+            var cita = await _context.Cita
+                .Include(c => c.IdCampanaNavigation)
+                    .ThenInclude(camp => camp.IdSedeNavigation)
+                .Include(c => c.IdMascotaNavigation)
+                .Include(c => c.IdUsuarioNavigation)
+                .FirstOrDefaultAsync(c => c.Folio == folio.Trim().ToUpper());
+
+            if (cita == null) return NotFound("Folio no encontrado.");
+
+            return Ok(new
+            {
+                folio = cita.Folio,
+                estado = cita.Estado,
+                fechaReserva = cita.FechaReserva,
+                aceptaCompromisoAyuno = cita.AceptaCompromisoAyuno,
+                campana = cita.IdCampanaNavigation?.Titulo,
+                sede = cita.IdCampanaNavigation?.IdSedeNavigation?.Denominacion,
+                fechaCampana = cita.IdCampanaNavigation?.FechaInicio.ToString("yyyy-MM-dd"),
+                mascota = new
+                {
+                    nombre = cita.IdMascotaNavigation?.Nombre,
+                    especie = cita.IdMascotaNavigation?.Especie,
+                    edadMeses = cita.IdMascotaNavigation?.EdadAproxMeses,
+                    pesoKg = cita.IdMascotaNavigation?.PesoKg
+                },
+                tutor = cita.IdUsuarioNavigation?.Nombre
+            });
+        }
+
+        // PATCH: api/Citas/ALAK-GDL-2026-0102/estado
+        [HttpPatch("{folio}/estado")]
+        public async Task<ActionResult<object>> ActualizarEstadoCita(string folio, [FromBody] CambiarEstadoCitaDto dto)
+        {
+            var cita = await _context.Cita
+                .Include(c => c.IdCampanaNavigation)
+                .FirstOrDefaultAsync(c => c.Folio == folio.Trim().ToUpper());
+
+            if (cita == null) return NotFound("Folio no encontrado.");
+
+            var nuevoEstado = dto.Estado.Trim().ToUpper();
+            var validos = new[] { "CONFIRMADA", "CANCELADA", "ATENDIDA", "NO_ASISTIO" };
+            if (!validos.Contains(nuevoEstado))
+                return BadRequest("Estado inválido. Usa: CONFIRMADA, CANCELADA, ATENDIDA o NO_ASISTIO.");
+
+            // Si se cancela una cita activa, devuelve 1 lugar a la campaña
+            if (nuevoEstado == "CANCELADA" && cita.Estado != "CANCELADA" && cita.IdCampanaNavigation != null)
+            {
+                cita.IdCampanaNavigation.CupoDisponible += 1;
+                if (cita.IdCampanaNavigation.Estado == "CUPO_LLENO")
+                    cita.IdCampanaNavigation.Estado = "ACTIVA";
+            }
+
+            cita.Estado = nuevoEstado;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { folio = cita.Folio, estado = cita.Estado });
+        }
+    }
+
+    public class AgendarPublicoDto
+    {
+        public uint CampaignId { get; set; }
+        public string Slot { get; set; } = string.Empty;
+        public string? PetName { get; set; }
+        public string? PetSpecies { get; set; }
+        public string? PetAge { get; set; }
+        public string? PetWeight { get; set; }
+        public bool Fasting { get; set; }
+        public bool Healthy { get; set; }
+    }
+
+    public class CambiarEstadoCitaDto
+    {
+        public string Estado { get; set; } = string.Empty;
     }
 }

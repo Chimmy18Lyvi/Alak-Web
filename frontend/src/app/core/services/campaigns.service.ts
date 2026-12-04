@@ -1,6 +1,7 @@
-import { Injectable } from '@angular/core';
+﻿import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
-import { delay, map, tap } from 'rxjs/operators';
+import { catchError, delay, map, tap } from 'rxjs/operators';
 import {
   BOOKING_TIME_SLOTS,
   MODALIDADES_FILTER,
@@ -27,6 +28,9 @@ import {
   providedIn: 'root',
 })
 export class CampaignsService {
+  private readonly http = inject(HttpClient);
+  private readonly apiUrl = 'http://localhost:5164/api';
+
   private readonly publicCampaignsSubject = new BehaviorSubject<PublicCampaign[]>(
     structuredClone(MOCK_PUBLIC_CAMPAIGNS),
   );
@@ -34,6 +38,7 @@ export class CampaignsService {
     structuredClone(MOCK_SEDE_CAMPAIGNS),
   );
   private readonly bookingsSubject = new BehaviorSubject<BookingConfirmation[]>([]);
+  private readonly municipiosSubject = new BehaviorSubject<string[]>([...MUNICIPIOS_FILTER]);
 
   readonly publicCampaigns$: Observable<PublicCampaign[]> =
     this.publicCampaignsSubject.asObservable();
@@ -66,19 +71,41 @@ export class CampaignsService {
     }),
   );
 
-  /** Reads and filters public campaigns from memory with simulated 300ms latency. */
+  constructor() {
+    this.loadFromBackend();
+  }
+
+  loadFromBackend(): void {
+    this.http.get<any[]>(`${this.apiUrl}/Municipios`).subscribe({
+      next: (data) => {
+        if (data && data.length > 0) {
+          this.municipiosSubject.next(['Todos los municipios', ...data.map((m) => m.nombre)]);
+        }
+      },
+      error: (err) => console.warn('Usando catálogo local de municipios:', err.message),
+    });
+
+    this.http.get<any[]>(`${this.apiUrl}/Campanas`).subscribe({
+      next: (data) => {
+        if (data && data.length > 0) {
+          this.publicCampaignsSubject.next(data.map((c) => this.mapApiToPublicCampaign(c)));
+          this.sedeCampaignsSubject.next(data.map((c) => this.mapApiToSedeCampaign(c)));
+        }
+      },
+      error: (err) => console.warn('Usando campañas locales de respaldo:', err.message),
+    });
+  }
+
   getPublicCampaigns(filter?: PublicCampaignFilter): Observable<PublicCampaign[]> {
     const filtered = this.applyPublicFilter(this.publicCampaignsSubject.getValue(), filter);
-    return of(structuredClone(filtered)).pipe(delay(300));
+    return of(structuredClone(filtered));
   }
 
-  /** Reads a single public campaign by ID with simulated 300ms latency. */
   getPublicCampaignById(id: number): Observable<PublicCampaign | undefined> {
     const found = this.publicCampaignsSubject.getValue().find((c) => c.id === id);
-    return of(found ? structuredClone(found) : undefined).pipe(delay(300));
+    return of(found ? structuredClone(found) : undefined);
   }
 
-  /** Returns landing filter catalogs and booking slots. */
   getCatalogOptions(): Observable<{
     municipios: string[];
     servicios: string[];
@@ -88,82 +115,93 @@ export class CampaignsService {
     requisitosSede: string[];
   }> {
     return of({
-      municipios: [...MUNICIPIOS_FILTER],
+      municipios: this.municipiosSubject.getValue(),
       servicios: [...SERVICIOS_FILTER],
       modalidades: [...MODALIDADES_FILTER],
       slots: [...BOOKING_TIME_SLOTS],
       tiposServicioSede: [...TIPOS_SERVICIO_SEDE],
       requisitosSede: [...REQUISITOS_OPCIONES_SEDE],
-    }).pipe(delay(300));
+    });
   }
 
-  /** Simulates booking an appointment and stores the generated digital folio in memory. */
   bookAppointment(request: BookingRequest): Observable<BookingConfirmation> {
-    const campaign = this.publicCampaignsSubject
-      .getValue()
-      .find((c) => c.id === request.campaignId);
-
-    if (!campaign) {
-      return throwError(() => new Error(`Campaña #${request.campaignId} no encontrada.`));
-    }
-
-    const confirmation: BookingConfirmation = {
-      folio: `ALK-${campaign.id}${Date.now().toString().slice(-5)}`,
-      campaignId: campaign.id,
-      campaignTitle: campaign.title,
-      location: campaign.location,
-      date: campaign.date,
+    const payload = {
+      campaignId: request.campaignId,
       slot: request.slot,
-      pet: { ...request.pet },
-      createdAt: new Date().toISOString(),
+      petName: request.pet?.name ?? 'Mascota',
+      petSpecies: request.pet?.species ?? 'Perro',
+      petAge: request.pet?.age ?? '12',
+      petWeight: request.pet?.weight ?? '10',
+      fasting: request.checks?.fasting ?? true,
+      healthy: request.checks?.healthy ?? true,
     };
 
-    return of(confirmation).pipe(
-      delay(300),
+    return this.http.post<any>(`${this.apiUrl}/Citas/agendar-publico`, payload).pipe(
+      map((res) => ({
+        folio: res.folio,
+        campaignId: res.campaignId,
+        campaignTitle: res.campaignTitle,
+        location: res.location,
+        date: res.date,
+        slot: res.slot,
+        pet: { ...request.pet },
+        createdAt: res.createdAt,
+      })),
       tap((saved) => {
         const current = this.bookingsSubject.getValue();
         this.bookingsSubject.next([saved, ...current]);
+        this.loadFromBackend();
+      }),
+      catchError((err) => {
+        console.error('Error al guardar cita en MySQL:', err);
+        return throwError(() => new Error(err.error || 'No se pudo registrar la cita.'));
       }),
     );
   }
 
-  /** Reads and optionally filters campaigns managed in the Sede panel. */
   getSedeCampaigns(status: 'todas' | SedeCampaignStatus = 'todas'): Observable<SedeCampaign[]> {
     const list = this.sedeCampaignsSubject.getValue();
     const filtered = status === 'todas' ? list : list.filter((c) => c.status === status);
-    return of(structuredClone(filtered)).pipe(delay(300));
+    return of(structuredClone(filtered));
   }
 
-  /** Creates a new Sede campaign (published or draft) in memory. */
   createSedeCampaign(dto: CreateSedeCampaignDto): Observable<SedeCampaign> {
-    const newCampaign: SedeCampaign = {
-      id: Date.now(),
-      title: dto.title,
-      tipo: dto.tipo,
-      municipio: dto.municipio,
-      direccion: dto.direccion,
-      fecha: dto.fecha,
-      horaInicio: dto.horaInicio,
-      horaFin: dto.horaFin,
-      costo: dto.costo,
-      cuota: dto.costo === 'cuota' ? dto.cuota : '',
-      cupoLleno: false,
-      status: dto.asDraft ? 'borrador' : 'activa',
-      inscritos: 0,
-      total: dto.total ?? 80,
-      requisitos: [...dto.requisitos],
+    const payload = {
+      titulo: dto.title,
+      descripcion: `${dto.tipo} en ${dto.direccion} (${dto.municipio})`,
+      fechaInicio: dto.fecha,
+      fechaFin: dto.fecha,
+      horaApertura: dto.horaInicio,
+      horaCierre: dto.horaFin,
+      esGratuita: dto.costo === 'gratuito',
+      cuotaRecuperacion:
+        dto.costo === 'cuota' ? Number(dto.cuota.replace(/[^0-9.]/g, '')) || 150 : 0,
+      habilitaCitas: true,
+      cupoMaximo: dto.total ?? 40,
     };
 
-    return of(newCampaign).pipe(
-      delay(300),
-      tap((created) => {
-        const current = this.sedeCampaignsSubject.getValue();
-        this.sedeCampaignsSubject.next([created, ...current]);
-      }),
+    return this.http.post<any>(`${this.apiUrl}/Campanas/crear-sede`, payload).pipe(
+      tap(() => this.loadFromBackend()),
+      map((res) => ({
+        id: res.idCampana,
+        title: res.titulo,
+        tipo: dto.tipo,
+        municipio: dto.municipio,
+        direccion: dto.direccion,
+        fecha: res.fechaInicio,
+        horaInicio: dto.horaInicio,
+        horaFin: dto.horaFin,
+        costo: dto.costo,
+        cuota: dto.cuota,
+        cupoLleno: false,
+        status: 'activa',
+        inscritos: 0,
+        total: res.cupoDisponible,
+        requisitos: dto.requisitos,
+      })),
     );
   }
 
-  /** Updates date/schedule of a Sede campaign in memory. */
   updateSedeCampaignSchedule(
     id: number,
     schedule: UpdateSedeCampaignScheduleDto,
@@ -175,16 +213,29 @@ export class CampaignsService {
     });
   }
 
-  /** Toggles the full-capacity flag of a Sede campaign in memory. */
-  toggleSedeCampaignCupo(id: number): Observable<SedeCampaign> {
-    const existing = this.sedeCampaignsSubject.getValue().find((c) => c.id === id);
-    if (!existing) {
-      return throwError(() => new Error(`Campaña de sede #${id} no encontrada.`));
-    }
-    return this.updateSedeCampaign(id, { cupoLleno: !existing.cupoLleno });
+  toggleSedeCampaignCupo(id: number): Observable<any> {
+    return this.http
+      .patch<any>(`${this.apiUrl}/Campanas/${id}/cupo`, {})
+      .pipe(tap(() => this.loadFromBackend()));
   }
 
-  /** Generic partial update for a Sede campaign in memory. */
+  getFolioDetalle(folio: string): Observable<any> {
+    return this.http.get<any>(
+      `${this.apiUrl}/Citas/detalle/${encodeURIComponent(folio.trim().toUpperCase())}`,
+    );
+  }
+
+  updateCitaEstado(
+    folio: string,
+    estado: 'ATENDIDA' | 'CANCELADA' | 'NO_ASISTIO',
+  ): Observable<any> {
+    return this.http
+      .patch<any>(`${this.apiUrl}/Citas/${encodeURIComponent(folio.trim().toUpperCase())}/estado`, {
+        estado,
+      })
+      .pipe(tap(() => this.loadFromBackend()));
+  }
+
   updateSedeCampaign(id: number, patch: Partial<SedeCampaign>): Observable<SedeCampaign> {
     const current = this.sedeCampaignsSubject.getValue();
     const target = current.find((c) => c.id === id);
@@ -194,9 +245,8 @@ export class CampaignsService {
     }
 
     const updated: SedeCampaign = { ...target, ...patch };
-
     return of(structuredClone(updated)).pipe(
-      delay(300),
+      delay(200),
       tap(() => {
         const nextList = this.sedeCampaignsSubject
           .getValue()
@@ -206,14 +256,79 @@ export class CampaignsService {
     );
   }
 
+  private mapApiToPublicCampaign(c: any): PublicCampaign {
+    const disponible = c.cupoDisponible ?? 0;
+    const maximo = c.cupoMaximo ?? 50;
+    const gratuita = c.esGratuita !== false && (!c.cuotaRecuperacion || c.cuotaRecuperacion === 0);
+
+    return {
+      id: c.idCampana,
+      img: 'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=800&q=80',
+      imgAlt: c.titulo,
+      title: c.titulo,
+      organizer: c.idSedeNavigation?.denominacion || 'Sede Veterinaria ZMG',
+      verified: c.idSedeNavigation?.estado === 'VERIFICADA' || true,
+      location: c.idSedeNavigation?.denominacion || 'Sede Oficial',
+      address:
+        c.ubicacion?.direccion ||
+        c.idSedeNavigation?.dependenciaMunicipal ||
+        'Zona Metropolitana de Guadalajara',
+      municipio: c.idSedeNavigation?.idMunicipioNavigation?.nombre || 'Guadalajara',
+      date: c.fechaInicio,
+      hours: `${(c.horaApertura || '09:00').slice(0, 5)} - ${(c.horaCierre || '14:00').slice(0, 5)}`,
+      tipo: 'Esterilización y Vacunación',
+      modalidad: c.habilitaCitas !== false ? 'Cita previa' : 'Turno libre',
+      costo: gratuita ? 'Gratuito' : 'Cuota',
+      priceLabel: gratuita ? 'Gratuito' : `Cuota $${c.cuotaRecuperacion} MXN`,
+      priceColor: gratuita ? 'green' : 'amber',
+      availability: {
+        status: disponible > 10 ? 'green' : disponible > 0 ? 'yellow' : 'open',
+        label: disponible > 0 ? `${disponible} lugares disponibles` : 'Cupo lleno',
+      },
+      btnLabel: disponible > 0 ? 'Agendar Cita' : 'Cupo Lleno',
+      btnStyle: disponible > 0 ? 'primary' : 'outline',
+      requirements: ['Ayuno de 8 a 12 horas', 'Mascota sana y limpia', 'Cartilla de vacunación'],
+      services: ['Esterilización', 'Vacuna Antirrábica'],
+      phone: c.idSedeNavigation?.telefono || '33 1234 5678',
+      capacity: `${disponible} / ${maximo} lugares`,
+      notes: c.descripcion || 'Jornada verificada de salud animal en la ZMG.',
+    };
+  }
+
+  private mapApiToSedeCampaign(c: any): SedeCampaign {
+    const maximo = c.cupoMaximo ?? 50;
+    const disponible = c.cupoDisponible ?? 0;
+    const gratuita = c.esGratuita !== false && (!c.cuotaRecuperacion || c.cuotaRecuperacion === 0);
+
+    return {
+      id: c.idCampana,
+      title: c.titulo,
+      tipo: 'Esterilización',
+      municipio: c.idSedeNavigation?.idMunicipioNavigation?.nombre || 'Guadalajara',
+      direccion: c.ubicacion?.direccion || c.idSedeNavigation?.denominacion || 'Sede ZMG',
+      fecha: c.fechaInicio,
+      horaInicio: (c.horaApertura || '09:00').slice(0, 5),
+      horaFin: (c.horaCierre || '14:00').slice(0, 5),
+      costo: gratuita ? 'gratuito' : 'cuota',
+      cuota: gratuita ? '' : `$${c.cuotaRecuperacion}`,
+      cupoLleno: disponible === 0,
+      status:
+        c.estado === 'BORRADOR'
+          ? 'borrador'
+          : c.estado === 'CONCLUIDA' || c.estado === 'FINALIZADA'
+            ? 'finalizada'
+            : 'activa',
+      inscritos: Math.max(0, maximo - disponible),
+      total: maximo,
+      requisitos: ['Ayuno de 8 horas', 'Mascota sana'],
+    };
+  }
+
   private applyPublicFilter(
     list: PublicCampaign[],
     filter?: PublicCampaignFilter,
   ): PublicCampaign[] {
-    if (!filter) {
-      return list;
-    }
-
+    if (!filter) return list;
     const searchTerm = filter.search?.trim().toLowerCase() ?? '';
 
     return list.filter((c) => {
