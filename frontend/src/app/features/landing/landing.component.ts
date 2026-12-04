@@ -191,7 +191,7 @@ import { SedeRegisterModalComponent } from './components/sede-register-modal.com
             <div
               class="inline-flex items-center gap-2 bg-cream-light border border-border rounded-full px-4 py-1.5 shadow-sm"
             >
-              <span class="text-sm">🐾</span>
+              <span class="text-sm">📍</span>
               <span class="text-xs font-600 text-sage-mid">
                 Jornadas en la Zona Metropolitana de Guadalajara
               </span>
@@ -384,7 +384,7 @@ import { SedeRegisterModalComponent } from './components/sede-register-modal.com
 
                     <div class="space-y-1.5 text-xs text-charcoal-light">
                       <p>📍 {{ c.location }} — {{ c.address }}</p>
-                      <p>🗓 {{ c.date }} | {{ c.hours }}</p>
+                      <p>🗓️ {{ c.date }} | {{ c.hours }}</p>
                     </div>
 
                     <div class="flex items-center gap-1.5">
@@ -506,7 +506,7 @@ import { SedeRegisterModalComponent } from './components/sede-register-modal.com
                     : 'bg-cream-light border-border text-charcoal-light hover:border-sage-mid'
                 "
               >
-                <div class="text-2xl mb-1.5">🏙️</div>
+                <div class="text-2xl mb-1.5">🏛️</div>
                 <p class="text-xs font-600 leading-snug">{{ m }}</p>
               </button>
             }

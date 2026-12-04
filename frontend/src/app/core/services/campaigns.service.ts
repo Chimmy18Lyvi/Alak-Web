@@ -1,5 +1,5 @@
-import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, delay, map, tap } from 'rxjs/operators';
 import {
@@ -23,6 +23,11 @@ import {
   SedeCampaignStatus,
   UpdateSedeCampaignScheduleDto,
 } from '../models';
+
+export interface CreateSedeCampaignRealDto extends CreateSedeCampaignDto {
+  idSede?: number;
+  descripcion?: string;
+}
 
 @Injectable({
   providedIn: 'root',
@@ -77,7 +82,7 @@ export class CampaignsService {
     this.loadFromBackend();
   }
 
-  loadFromBackend(): void {
+  loadFromBackend(idSede?: number): void {
     this.http.get<any[]>(`${this.apiUrl}/Municipios`).subscribe({
       next: (data) => {
         if (data && data.length > 0) {
@@ -89,9 +94,10 @@ export class CampaignsService {
 
     this.http.get<any[]>(`${this.apiUrl}/Campanas`).subscribe({
       next: (data) => {
-        if (data && data.length > 0) {
+        if (data) {
           this.publicCampaignsSubject.next(data.map((c) => this.mapApiToPublicCampaign(c)));
-          this.sedeCampaignsSubject.next(data.map((c) => this.mapApiToSedeCampaign(c)));
+          const filteredForSede = idSede ? data.filter((c) => c.idSede === idSede) : data;
+          this.sedeCampaignsSubject.next(filteredForSede.map((c) => this.mapApiToSedeCampaign(c)));
         }
       },
       error: (err) => console.warn('Usando campañas locales de respaldo:', err.message),
@@ -167,42 +173,30 @@ export class CampaignsService {
     return of(structuredClone(filtered));
   }
 
-  createSedeCampaign(dto: CreateSedeCampaignDto): Observable<SedeCampaign> {
+  createSedeCampaign(dto: CreateSedeCampaignRealDto): Observable<SedeCampaign> {
     const payload = {
-      idSede: dto.idSede,
+      idSede: dto.idSede ?? 0,
       titulo: dto.title,
-      descripcion: `${dto.tipo} en ${dto.direccion} (${dto.municipio})`,
+      tipoServicio: dto.tipo,
+      descripcion: dto.descripcion || `${dto.tipo} en ${dto.direccion} (${dto.municipio})`,
+      municipioNombre: dto.municipio,
+      nombreLugar: dto.direccion,
+      direccion: dto.direccion,
       fechaInicio: dto.fecha,
       fechaFin: dto.fecha,
-      horaApertura: dto.horaInicio,
-      horaCierre: dto.horaFin,
+      horaApertura: dto.horaInicio || '08:30',
+      horaCierre: dto.horaFin || '14:00',
       esGratuita: dto.costo === 'gratuito',
       cuotaRecuperacion:
-        dto.costo === 'cuota' ? Number(dto.cuota.replace(/[^0-9.]/g, '')) || 150 : 0,
+        dto.costo === 'cuota' ? Number(String(dto.cuota).replace(/[^0-9.]/g, '')) || 150 : 0,
       habilitaCitas: true,
-      cupoMaximo: dto.total ?? 40,
+      cupoMaximo: dto.total ?? 30,
+      requisitos: dto.requisitos ?? [],
     };
 
     return this.http.post<any>(`${this.apiUrl}/Campanas/crear-sede`, payload).pipe(
-      tap(() => this.loadFromBackend()),
-      map((res) => ({
-        id: res.idCampana,
-        idSede: dto.idSede,
-        title: res.titulo,
-        tipo: dto.tipo,
-        municipio: dto.municipio,
-        direccion: dto.direccion,
-        fecha: res.fechaInicio,
-        horaInicio: dto.horaInicio,
-        horaFin: dto.horaFin,
-        costo: dto.costo,
-        cuota: dto.cuota,
-        cupoLleno: false,
-        status: 'activa',
-        inscritos: 0,
-        total: res.cupoDisponible,
-        requisitos: dto.requisitos,
-      })),
+      tap(() => this.loadFromBackend(dto.idSede)),
+      map((res) => this.mapApiToSedeCampaign(res)),
     );
   }
 
@@ -217,10 +211,10 @@ export class CampaignsService {
     });
   }
 
-  toggleSedeCampaignCupo(id: number): Observable<any> {
+  toggleSedeCampaignCupo(id: number, idSede?: number): Observable<any> {
     return this.http
       .patch<any>(`${this.apiUrl}/Campanas/${id}/cupo`, {})
-      .pipe(tap(() => this.loadFromBackend()));
+      .pipe(tap(() => this.loadFromBackend(idSede)));
   }
 
   getFolioDetalle(folio: string): Observable<any> {
@@ -264,23 +258,21 @@ export class CampaignsService {
     const disponible = c.cupoDisponible ?? 0;
     const maximo = c.cupoMaximo ?? 50;
     const gratuita = c.esGratuita !== false && (!c.cuotaRecuperacion || c.cuotaRecuperacion === 0);
+    const servicios = c.servicios?.length ? c.servicios : ['ESTERILIZACION'];
 
     return {
       id: c.idCampana,
       img: 'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=800&q=80',
       imgAlt: c.titulo,
       title: c.titulo,
-      organizer: c.idSedeNavigation?.denominacion || 'Sede Veterinaria ZMG',
-      verified: c.idSedeNavigation?.estado === 'VERIFICADA' || true,
-      location: c.idSedeNavigation?.denominacion || 'Sede Oficial',
-      address:
-        c.ubicacion?.direccion ||
-        c.idSedeNavigation?.dependenciaMunicipal ||
-        'Zona Metropolitana de Guadalajara',
-      municipio: c.idSedeNavigation?.idMunicipioNavigation?.nombre || 'Guadalajara',
+      organizer: c.sedeNombre || 'Sede Veterinaria ZMG',
+      verified: c.sedeEstado === 'APROBADA',
+      location: c.nombreLugar || c.sedeNombre || 'Sede Oficial',
+      address: c.direccion || 'Zona Metropolitana de Guadalajara',
+      municipio: c.municipio || 'Guadalajara',
       date: c.fechaInicio,
       hours: `${(c.horaApertura || '09:00').slice(0, 5)} - ${(c.horaCierre || '14:00').slice(0, 5)}`,
-      tipo: 'Esterilización y Vacunación',
+      tipo: this.formatServicioLabel(servicios[0]),
       modalidad: c.habilitaCitas !== false ? 'Cita previa' : 'Turno libre',
       costo: gratuita ? 'Gratuito' : 'Cuota',
       priceLabel: gratuita ? 'Gratuito' : `Cuota $${c.cuotaRecuperacion} MXN`,
@@ -291,9 +283,9 @@ export class CampaignsService {
       },
       btnLabel: disponible > 0 ? 'Agendar Cita' : 'Cupo Lleno',
       btnStyle: disponible > 0 ? 'primary' : 'outline',
-      requirements: ['Ayuno de 8 a 12 horas', 'Mascota sana y limpia', 'Cartilla de vacunación'],
-      services: ['Esterilización', 'Vacuna Antirrábica'],
-      phone: c.idSedeNavigation?.telefono || '33 1234 5678',
+      requirements: c.requisitos?.length ? c.requisitos : ['Mascota sana y limpia'],
+      services: servicios.map((s: string) => this.formatServicioLabel(s)),
+      phone: c.sedeTelefono || '33 1234 5678',
       capacity: `${disponible} / ${maximo} lugares`,
       notes: c.descripcion || 'Jornada verificada de salud animal en la ZMG.',
     };
@@ -303,14 +295,15 @@ export class CampaignsService {
     const maximo = c.cupoMaximo ?? 50;
     const disponible = c.cupoDisponible ?? 0;
     const gratuita = c.esGratuita !== false && (!c.cuotaRecuperacion || c.cuotaRecuperacion === 0);
+    const servicios = c.servicios?.length ? c.servicios : ['ESTERILIZACION'];
 
     return {
       id: c.idCampana,
       idSede: c.idSede,
       title: c.titulo,
-      tipo: 'Esterilización',
-      municipio: c.idSedeNavigation?.idMunicipioNavigation?.nombre || 'Guadalajara',
-      direccion: c.ubicacion?.direccion || c.idSedeNavigation?.denominacion || 'Sede ZMG',
+      tipo: this.formatServicioLabel(servicios[0]),
+      municipio: c.municipio || 'Guadalajara',
+      direccion: c.direccion || c.sedeNombre || 'Sede ZMG',
       fecha: c.fechaInicio,
       horaInicio: (c.horaApertura || '09:00').slice(0, 5),
       horaFin: (c.horaCierre || '14:00').slice(0, 5),
@@ -325,8 +318,20 @@ export class CampaignsService {
             : 'activa',
       inscritos: Math.max(0, maximo - disponible),
       total: maximo,
-      requisitos: ['Ayuno de 8 horas', 'Mascota sana'],
+      requisitos: c.requisitos?.length ? c.requisitos : ['Mascota sana y limpia'],
     };
+  }
+
+  private formatServicioLabel(code: string): string {
+    const labels: Record<string, string> = {
+      ESTERILIZACION: 'Esterilización',
+      VACUNACION: 'Vacunación Antirrábica',
+      VACUNACION_ANTIRRABICA: 'Vacunación Antirrábica',
+      DESPARASITACION: 'Desparasitación',
+      CONSULTA: 'Consulta General',
+      CONSULTA_GENERAL: 'Consulta General',
+    };
+    return labels[code] ?? code;
   }
 
   private applyPublicFilter(

@@ -17,11 +17,11 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
   template: `
     <div class="flex h-screen bg-cream overflow-hidden">
       <!-- Sidebar -->
-      <aside class="w-56 shrink-0 bg-charcoal flex flex-col">
+      <aside class="w-60 shrink-0 bg-charcoal flex flex-col">
         <div class="px-5 py-5 border-b border-white/10">
           <div class="flex items-center gap-2.5 mb-3">
             <div
-              class="w-8 h-8 rounded-lg bg-gradient-to-br from-terracotta to-coral flex items-center justify-center text-white text-xs"
+              class="w-8 h-8 rounded-lg bg-gradient-to-br from-terracotta to-coral flex items-center justify-center text-white text-xs font-800"
             >
               🐾
             </div>
@@ -196,7 +196,9 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                   >
                     <div class="flex items-start justify-between gap-2">
                       <div>
-                        <span class="text-[10px] font-600 text-sage-mid bg-sage-tint px-2 py-0.5 rounded-full">
+                        <span
+                          class="text-[10px] font-600 text-sage-mid bg-sage-tint px-2 py-0.5 rounded-full"
+                        >
                           {{ sede.municipio }}
                         </span>
                         <h2 class="font-800 text-charcoal text-base mt-1.5 leading-snug">
@@ -231,7 +233,9 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                       <p>📞 {{ sede.telefono }}</p>
                     </div>
 
-                    <div class="pt-3 mt-auto border-t border-border flex items-center justify-between gap-3">
+                    <div
+                      class="pt-3 mt-auto border-t border-border flex items-center justify-between gap-3"
+                    >
                       <span class="text-[11px] text-muted">
                         <strong class="text-charcoal font-700">
                           {{ campaignCountForSede(sede.id) }}
@@ -338,6 +342,14 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                   </div>
                 }
 
+                @if (saveSuccess()) {
+                  <div
+                    class="p-3 rounded-xl bg-sage-soft text-sage text-xs font-600 border border-sage-border"
+                  >
+                    {{ saveSuccess() }}
+                  </div>
+                }
+
                 <div>
                   <label class="block text-xs font-600 text-charcoal-light mb-1">
                     Título de la campaña *
@@ -433,6 +445,33 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                   </div>
                 </div>
 
+                <div class="grid grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-xs font-600 text-charcoal-light mb-1">
+                      Modalidad de costo
+                    </label>
+                    <select
+                      [(ngModel)]="formCosto"
+                      class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
+                    >
+                      <option value="gratuito">Gratuito</option>
+                      <option value="cuota">Cuota de recuperación</option>
+                    </select>
+                  </div>
+                  @if (formCosto === 'cuota') {
+                    <div>
+                      <label class="block text-xs font-600 text-charcoal-light mb-1">
+                        Monto cuota (MXN)
+                      </label>
+                      <input
+                        [(ngModel)]="formCuota"
+                        placeholder="Ej. 150"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
+                      />
+                    </div>
+                  }
+                </div>
+
                 <div>
                   <label class="block text-xs font-600 text-charcoal-light mb-1.5">
                     Requisitos para la mascota
@@ -458,7 +497,14 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                 <div class="flex gap-3 pt-2 border-t border-border">
                   <button
                     type="button"
-                    [disabled]="!formTitle || !formTipo || !formMunicipio || !formFecha || saving()"
+                    [disabled]="
+                      !activeSedeId() ||
+                      !formTitle ||
+                      !formTipo ||
+                      !formMunicipio ||
+                      !formFecha ||
+                      saving()
+                    "
                     (click)="saveCampaign()"
                     class="w-full py-2.5 rounded-xl bg-terracotta text-white text-sm font-700 disabled:opacity-40 cursor-pointer"
                   >
@@ -470,14 +516,17 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
               @if (campaigns().length === 0) {
                 <div class="bg-cream-light rounded-2xl border border-border p-10 text-center space-y-3">
                   <p class="font-700 text-charcoal text-sm">
-                    Esta sede aún no tiene campañas registradas
+                    Esta sede aún no tiene campañas publicadas
+                  </p>
+                  <p class="text-xs text-muted">
+                    Crea la primera jornada desde la pestaña "+ Nueva campaña".
                   </p>
                   <button
                     type="button"
                     (click)="activeTab.set('nueva')"
                     class="px-4 py-2 rounded-xl bg-terracotta text-white text-xs font-700 cursor-pointer"
                   >
-                    + Crear primera campaña
+                    + Crear campaña ahora
                   </button>
                 </div>
               } @else {
@@ -497,6 +546,7 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                             >
                               {{ c.municipio }}
                             </span>
+                            <span class="text-[10px] font-600 text-muted">{{ c.tipo }}</span>
                           </div>
                           <h3 class="font-700 text-charcoal text-base">{{ c.title }}</h3>
                           <p class="text-xs text-muted">📍 {{ c.direccion }}</p>
@@ -516,7 +566,9 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                         </button>
                       </div>
 
-                      <div class="flex items-center justify-between text-xs text-charcoal-light">
+                      <div
+                        class="flex items-center justify-between text-xs text-charcoal-light pt-2 border-t border-cream-divider"
+                      >
                         <span>🗓 {{ c.fecha }} · 🕐 {{ c.horaInicio }} – {{ c.horaFin }}</span>
                         <span class="font-600 text-sage">
                           {{ c.inscritos }}/{{ c.total }} inscritos ({{ c.total - c.inscritos }} libres)
@@ -593,20 +645,27 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                     </div>
 
                     @if (cita.estado === 'CONFIRMADA') {
-                      <div class="flex gap-2 pt-2 border-t border-border">
+                      <div class="flex gap-2 pt-2 border-t border-border flex-wrap">
                         <button
                           type="button"
                           (click)="cambiarEstadoFolio('ATENDIDA')"
-                          class="flex-1 py-2 rounded-xl bg-sage text-white text-xs font-700 cursor-pointer"
+                          class="flex-1 py-2 px-3 rounded-xl bg-sage text-white text-xs font-700 cursor-pointer"
                         >
-                          ✓ Marcar como Atendida
+                          ✓ Marcar Atendida
+                        </button>
+                        <button
+                          type="button"
+                          (click)="cambiarEstadoFolio('NO_ASISTIO')"
+                          class="flex-1 py-2 px-3 rounded-xl border border-border bg-cream-light text-charcoal text-xs font-700 cursor-pointer"
+                        >
+                          No Asistió
                         </button>
                         <button
                           type="button"
                           (click)="cambiarEstadoFolio('CANCELADA')"
-                          class="flex-1 py-2 rounded-xl border border-danger-border bg-danger-soft text-danger text-xs font-700 cursor-pointer"
+                          class="flex-1 py-2 px-3 rounded-xl border border-danger-border bg-danger-soft text-danger text-xs font-700 cursor-pointer"
                         >
-                          ✕ Cancelar y liberar cupo
+                          ✕ Cancelar y liberar
                         </button>
                       </div>
                     }
@@ -638,7 +697,8 @@ export class SedePanelComponent implements OnInit, OnDestroy {
   readonly activeTab = signal<'nueva' | 'activas' | 'folios'>('activas');
   readonly allCampaigns = signal<SedeCampaign[]>([]);
   readonly saving = signal(false);
-  readonly saveError = signal('');
+  readonly saveError = signal<string | null>(null);
+  readonly saveSuccess = signal<string | null>(null);
 
   readonly showAdminDirectory = computed(() => this.isAdmin() && this.selectedSede() === null);
 
@@ -721,13 +781,15 @@ export class SedePanelComponent implements OnInit, OnDestroy {
 
   formTitle = '';
   formTipo = '';
-  formMunicipio = '';
+  formMunicipio = 'Guadalajara';
   formDireccion = '';
   formFecha = '';
-  formHoraInicio = '09:00';
-  formHoraFin = '13:00';
-  formCupo = 40;
-  formRequisitos: string[] = [];
+  formHoraInicio = '08:30';
+  formHoraFin = '14:00';
+  formCupo = 30;
+  formCosto: 'gratuito' | 'cuota' = 'gratuito';
+  formCuota = '150';
+  formRequisitos: string[] = ['Ayuno de 8 a 12 horas', 'Mascota sana y limpia'];
 
   // Buscador de folios
   folioQuery = '';
@@ -751,18 +813,20 @@ export class SedePanelComponent implements OnInit, OnDestroy {
   openSede(sede: Sede): void {
     this.selectedSede.set(sede);
     this.activeTab.set('activas');
-    this.saveError.set('');
+    this.saveError.set(null);
+    this.saveSuccess.set(null);
     this.folioQuery = '';
     this.folioError.set('');
     this.folioResult.set(null);
-    if (!this.formMunicipio && sede.municipio) {
+    if (sede.municipio) {
       this.formMunicipio = sede.municipio;
     }
   }
 
   backToSedesList(): void {
     this.selectedSede.set(null);
-    this.saveError.set('');
+    this.saveError.set(null);
+    this.saveSuccess.set(null);
   }
 
   campaignCountForSede(idSede: number): number {
@@ -776,36 +840,44 @@ export class SedePanelComponent implements OnInit, OnDestroy {
   }
 
   saveCampaign(): void {
+    const idSede = this.activeSedeId();
+    if (!idSede || !this.formTitle.trim() || !this.formTipo || !this.formFecha) {
+      return;
+    }
+
     this.saving.set(true);
-    this.saveError.set('');
+    this.saveError.set(null);
+    this.saveSuccess.set(null);
 
     this.campaignsService
       .createSedeCampaign({
-        idSede: this.activeSedeId(),
-        title: this.formTitle,
+        idSede,
+        title: this.formTitle.trim(),
         tipo: this.formTipo,
-        municipio: this.formMunicipio,
-        direccion: this.formDireccion,
+        municipio: this.formMunicipio || 'Guadalajara',
+        direccion: this.formDireccion.trim() || this.activeSedeName(),
         fecha: this.formFecha,
         horaInicio: this.formHoraInicio,
         horaFin: this.formHoraFin,
-        costo: 'gratuito',
-        cuota: '',
-        total: this.formCupo,
+        costo: this.formCosto,
+        cuota: this.formCuota,
+        total: Number(this.formCupo) || 30,
         requisitos: this.formRequisitos,
         asDraft: false,
       })
       .subscribe({
-        next: () => {
+        next: (created) => {
           this.saving.set(false);
+          this.saveSuccess.set(`Campaña "${created.title}" publicada correctamente en MySQL.`);
           this.formTitle = '';
           this.formDireccion = '';
-          this.formRequisitos = [];
           this.activeTab.set('activas');
         },
         error: (err) => {
           this.saving.set(false);
-          this.saveError.set(err.error || 'No se pudo guardar la campaña en MySQL.');
+          this.saveError.set(
+            err.error?.message || err.error || 'Error al publicar la campaña en MySQL.',
+          );
         },
       });
   }
@@ -832,7 +904,7 @@ export class SedePanelComponent implements OnInit, OnDestroy {
     });
   }
 
-  cambiarEstadoFolio(estado: 'ATENDIDA' | 'CANCELADA'): void {
+  cambiarEstadoFolio(estado: 'ATENDIDA' | 'CANCELADA' | 'NO_ASISTIO'): void {
     const actual = this.folioResult();
     if (!actual?.folio) return;
 
