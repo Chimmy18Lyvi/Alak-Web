@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using AlakWeb.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,17 +18,28 @@ namespace AlakWeb.Api.Controllers
         }
 
         // GET: api/Citas
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Citum>>> GetCitas()
         {
-            return await _context.Cita
+            var query = _context.Cita
                 .Include(c => c.IdCampanaNavigation)
                 .Include(c => c.IdMascotaNavigation)
                 .Include(c => c.IdUsuarioNavigation)
-                .ToListAsync();
+                .AsQueryable();
+
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId))
+                    return Forbid();
+                query = query.Where(c => c.IdCampanaNavigation.IdSede == claimSedeId);
+            }
+
+            return await query.ToListAsync();
         }
 
         // GET: api/Citas/ALAK-GDL-2026-0102
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
         [HttpGet("{folio}")]
         public async Task<ActionResult<Citum>> GetCita(string folio)
         {
@@ -37,10 +49,19 @@ namespace AlakWeb.Api.Controllers
                 .FirstOrDefaultAsync(c => c.Folio == folio);
 
             if (cita == null) return NotFound();
+
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId) ||
+                    cita.IdCampanaNavigation.IdSede != claimSedeId)
+                    return Forbid();
+            }
+
             return cita;
         }
 
         // POST: api/Citas
+        [Authorize]
         [HttpPost]
         public async Task<ActionResult<Citum>> PostCita(Citum cita)
         {
@@ -56,6 +77,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // POST: api/Citas/agendar-publico
+        [AllowAnonymous]
         [HttpPost("agendar-publico")]
         public async Task<ActionResult<object>> AgendarCitaPublica([FromBody] AgendarPublicoDto dto)
         {
@@ -141,6 +163,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // GET: api/Citas/detalle/ALAK-GDL-2026-0102
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
         [HttpGet("detalle/{folio}")]
         public async Task<ActionResult<object>> GetDetalleFolio(string folio)
         {
@@ -152,6 +175,13 @@ namespace AlakWeb.Api.Controllers
                 .FirstOrDefaultAsync(c => c.Folio == folio.Trim().ToUpper());
 
             if (cita == null) return NotFound("Folio no encontrado.");
+
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId) ||
+                    cita.IdCampanaNavigation?.IdSede != claimSedeId)
+                    return Forbid();
+            }
 
             return Ok(new
             {
@@ -174,6 +204,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // PATCH: api/Citas/ALAK-GDL-2026-0102/estado
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
         [HttpPatch("{folio}/estado")]
         public async Task<ActionResult<object>> ActualizarEstadoCita(string folio, [FromBody] CambiarEstadoCitaDto dto)
         {
@@ -182,6 +213,13 @@ namespace AlakWeb.Api.Controllers
                 .FirstOrDefaultAsync(c => c.Folio == folio.Trim().ToUpper());
 
             if (cita == null) return NotFound("Folio no encontrado.");
+
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId) ||
+                    cita.IdCampanaNavigation?.IdSede != claimSedeId)
+                    return Forbid();
+            }
 
             var nuevoEstado = dto.Estado.Trim().ToUpper();
             var validos = new[] { "CONFIRMADA", "CANCELADA", "ATENDIDA", "NO_ASISTIO" };

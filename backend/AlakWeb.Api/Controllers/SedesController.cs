@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using AlakWeb.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -80,12 +82,20 @@ namespace AlakWeb.Api.Controllers
         };
 
         // GET: api/Sedes?estado=PENDIENTE
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
         [HttpGet]
         public async Task<ActionResult<IEnumerable<SedeResponseDto>>> GetSedes([FromQuery] string? estado)
         {
             var query = _context.Sedes
                 .Include(s => s.IdMunicipioNavigation)
                 .AsQueryable();
+
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId))
+                    return Forbid();
+                query = query.Where(s => s.IdSede == claimSedeId);
+            }
 
             if (!string.IsNullOrWhiteSpace(estado))
             {
@@ -100,9 +110,16 @@ namespace AlakWeb.Api.Controllers
         }
 
         // GET: api/Sedes/5
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
         [HttpGet("{id}")]
         public async Task<ActionResult<SedeResponseDto>> GetSede(uint id)
         {
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId) || claimSedeId != id)
+                    return Forbid();
+            }
+
             var sede = await _context.Sedes
                 .Include(s => s.IdMunicipioNavigation)
                 .FirstOrDefaultAsync(s => s.IdSede == id);
@@ -112,6 +129,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // POST: api/Sedes
+        [AllowAnonymous]
         [HttpPost]
         public async Task<ActionResult<SedeResponseDto>> PostSede([FromBody] CrearSedeDto dto)
         {
@@ -241,6 +259,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // PUT: api/Sedes/5/aprobar
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL")]
         [HttpPut("{id}/aprobar")]
         public async Task<ActionResult<SedeResponseDto>> AprobarSede(uint id)
         {
@@ -259,6 +278,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // PUT: api/Sedes/5/rechazar
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL")]
         [HttpPut("{id}/rechazar")]
         public async Task<ActionResult<SedeResponseDto>> RechazarSede(uint id, [FromBody] RechazarSedeDto dto)
         {

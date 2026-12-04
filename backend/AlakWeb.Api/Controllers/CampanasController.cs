@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using AlakWeb.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -108,6 +110,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // GET: api/Campanas?idSede=2
+        [AllowAnonymous]
         [HttpGet]
         public async Task<ActionResult<IEnumerable<CampanaResponseDto>>> GetCampanas([FromQuery] uint? idSede)
         {
@@ -133,6 +136,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // GET: api/Campanas/5
+        [AllowAnonymous]
         [HttpGet("{id}")]
         public async Task<ActionResult<CampanaResponseDto>> GetCampana(uint id)
         {
@@ -150,11 +154,22 @@ namespace AlakWeb.Api.Controllers
         }
 
         // POST: api/Campanas/crear-sede
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
         [HttpPost("crear-sede")]
         public async Task<ActionResult<CampanaResponseDto>> CrearCampanaSede([FromBody] CrearCampanaDto dto)
         {
-            var sede = dto.IdSede > 0
-                ? await _context.Sedes.Include(s => s.IdMunicipioNavigation).FirstOrDefaultAsync(s => s.IdSede == dto.IdSede)
+            var sedeIdObjetivo = dto.IdSede;
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId))
+                    return Forbid();
+                if (sedeIdObjetivo > 0 && sedeIdObjetivo != claimSedeId)
+                    return Forbid();
+                sedeIdObjetivo = claimSedeId;
+            }
+
+            var sede = sedeIdObjetivo > 0
+                ? await _context.Sedes.Include(s => s.IdMunicipioNavigation).FirstOrDefaultAsync(s => s.IdSede == sedeIdObjetivo)
                 : await _context.Sedes.Include(s => s.IdMunicipioNavigation).FirstOrDefaultAsync(s => s.Estado == "APROBADA");
 
             if (sede == null)
@@ -252,11 +267,18 @@ namespace AlakWeb.Api.Controllers
         }
 
         // PATCH: api/Campanas/5/cupo
+        [Authorize(Roles = "ADMINISTRADOR_GENERAL,REPRESENTANTE_DE_SEDE")]
         [HttpPatch("{id}/cupo")]
         public async Task<ActionResult<object>> ToggleCupoCampana(uint id)
         {
             var campana = await _context.CampanaSaluds.FindAsync(id);
             if (campana == null) return NotFound(new { message = "Campaña no encontrada." });
+
+            if (User.IsInRole("REPRESENTANTE_DE_SEDE"))
+            {
+                if (!uint.TryParse(User.FindFirstValue("idSede"), out var claimSedeId) || campana.IdSede != claimSedeId)
+                    return Forbid();
+            }
 
             if (campana.CupoDisponible > 0)
             {

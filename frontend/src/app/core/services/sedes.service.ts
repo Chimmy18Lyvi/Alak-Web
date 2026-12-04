@@ -4,6 +4,7 @@ import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
 import { MOCK_SEDES } from '../mocks';
 import { AdminSedeMetrics, Sede, SedeFilter, SedeRegistrationDto, SedeStatus } from '../models';
+import { AuthService } from './auth.service';
 
 export interface CrearSedePayload {
   idMunicipio?: number;
@@ -44,6 +45,7 @@ export interface SedeApiResponse {
 })
 export class SedesService {
   private readonly http = inject(HttpClient);
+  private readonly authService = inject(AuthService);
   private readonly apiUrl = 'http://localhost:5164/api/Sedes';
 
   private readonly sedesSubject = new BehaviorSubject<Sede[]>([]);
@@ -68,6 +70,13 @@ export class SedesService {
   }
 
   loadFromBackend(): void {
+    if (!this.authService.isAdmin() && !this.authService.isSede()) {
+      if (this.sedesSubject.getValue().length === 0) {
+        this.sedesSubject.next(structuredClone(MOCK_SEDES));
+      }
+      return;
+    }
+
     this.refreshSedes().subscribe({
       error: (err) => {
         console.warn('Usando catálogo local de sedes:', err?.message);

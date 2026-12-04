@@ -1,4 +1,5 @@
 using AlakWeb.Api.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,6 +17,7 @@ namespace AlakWeb.Api.Controllers
         }
 
         // GET: api/Municipios
+        [AllowAnonymous]
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Municipio>>> GetMunicipios()
         {
