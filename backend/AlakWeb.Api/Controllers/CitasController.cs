@@ -86,6 +86,8 @@ namespace AlakWeb.Api.Controllers
                 .FirstOrDefaultAsync(c => c.IdCampana == dto.CampaignId);
 
             if (campana == null) return BadRequest("La campaña especificada no existe.");
+            if (!campana.VisiblePublico || campana.Estado is "SUSPENDIDA" or "ARCHIVADA" or "CANCELADA")
+                return BadRequest("La campaña no está disponible para agendar citas.");
             if (campana.CupoDisponible == 0) return BadRequest("La campaña ya no tiene cupo disponible.");
 
             // Usa el usuario autenticado si viene en el JWT; de lo contrario usa un usuario ciudadano por defecto

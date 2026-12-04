@@ -35,5 +35,7 @@ public partial class Usuario
 
     public virtual ICollection<RegistroModeracion> RegistroModeracions { get; set; } = new List<RegistroModeracion>();
 
+    public virtual ICollection<ReporteCampana> ReporteCampanas { get; set; } = new List<ReporteCampana>();
+
     public virtual ICollection<SuscripcionMunicipio> SuscripcionMunicipios { get; set; } = new List<SuscripcionMunicipio>();
 }

@@ -32,6 +32,8 @@ public partial class AlakDbContext : DbContext
 
     public virtual DbSet<RegistroModeracion> RegistroModeracions { get; set; }
 
+    public virtual DbSet<ReporteCampana> ReporteCampanas { get; set; }
+
     public virtual DbSet<RequisitosPrequirurgico> RequisitosPrequirurgicos { get; set; }
 
     public virtual DbSet<Sede> Sedes { get; set; }
@@ -77,8 +79,12 @@ public partial class AlakDbContext : DbContext
                 .HasColumnName("es_gratuita");
             entity.Property(e => e.Estado)
                 .HasDefaultValueSql("'ACTIVA'")
-                .HasColumnType("enum('ACTIVA','CUPO_LLENO','CANCELADA','CONCLUIDA','SUSPENDIDA','ARCHIVADA')")
+                .HasColumnType("enum('ACTIVA','CUPO_LLENO','REPORTADA','CANCELADA','CONCLUIDA','SUSPENDIDA','ARCHIVADA')")
                 .HasColumnName("estado");
+            entity.Property(e => e.VisiblePublico)
+                .IsRequired()
+                .HasDefaultValueSql("'1'")
+                .HasColumnName("visible_publico");
             entity.Property(e => e.FechaFin).HasColumnName("fecha_fin");
             entity.Property(e => e.FechaInicio).HasColumnName("fecha_inicio");
             entity.Property(e => e.FechaPublicacion)
@@ -299,7 +305,7 @@ public partial class AlakDbContext : DbContext
 
             entity.Property(e => e.IdRegistro).HasColumnName("id_registro");
             entity.Property(e => e.Accion)
-                .HasColumnType("enum('REVISAR','APROBAR','RECHAZAR','SUSPENDER','REACTIVAR','ARCHIVAR')")
+                .HasColumnType("enum('REVISAR','APROBAR','RECHAZAR','SUSPENDER','REACTIVAR','ARCHIVAR','OCULTAR','MOSTRAR','EDITAR')")
                 .HasColumnName("accion");
             entity.Property(e => e.Fecha)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP")
@@ -324,6 +330,44 @@ public partial class AlakDbContext : DbContext
                 .HasForeignKey(d => d.IdUsuario)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("fk_mod_usuario");
+        });
+
+        modelBuilder.Entity<ReporteCampana>(entity =>
+        {
+            entity.HasKey(e => e.IdReporte).HasName("PRIMARY");
+
+            entity.ToTable("reporte_campana");
+
+            entity.HasIndex(e => e.IdCampana, "ix_reporte_campana");
+
+            entity.HasIndex(e => e.IdUsuario, "ix_reporte_usuario");
+
+            entity.Property(e => e.IdReporte).HasColumnName("id_reporte");
+            entity.Property(e => e.IdCampana).HasColumnName("id_campana");
+            entity.Property(e => e.IdUsuario).HasColumnName("id_usuario");
+            entity.Property(e => e.Autor)
+                .HasMaxLength(150)
+                .HasDefaultValueSql("'Usuario anónimo'")
+                .HasColumnName("autor");
+            entity.Property(e => e.Tipo)
+                .HasMaxLength(100)
+                .HasColumnName("tipo");
+            entity.Property(e => e.Descripcion)
+                .HasColumnType("text")
+                .HasColumnName("descripcion");
+            entity.Property(e => e.Fecha)
+                .HasDefaultValueSql("CURRENT_TIMESTAMP")
+                .HasColumnType("datetime")
+                .HasColumnName("fecha");
+
+            entity.HasOne(d => d.IdCampanaNavigation).WithMany(p => p.ReporteCampanas)
+                .HasForeignKey(d => d.IdCampana)
+                .HasConstraintName("fk_reporte_campana");
+
+            entity.HasOne(d => d.IdUsuarioNavigation).WithMany(p => p.ReporteCampanas)
+                .HasForeignKey(d => d.IdUsuario)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_reporte_usuario");
         });
 
         modelBuilder.Entity<RequisitosPrequirurgico>(entity =>

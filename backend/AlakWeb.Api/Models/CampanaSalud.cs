@@ -33,6 +33,8 @@ public partial class CampanaSalud
 
     public string Estado { get; set; } = null!;
 
+    public bool VisiblePublico { get; set; } = true;
+
     public DateTime FechaPublicacion { get; set; }
 
     public virtual ICollection<CampanaServicio> CampanaServicios { get; set; } = new List<CampanaServicio>();
@@ -44,6 +46,8 @@ public partial class CampanaSalud
     public virtual ICollection<Notificacion> Notificacions { get; set; } = new List<Notificacion>();
 
     public virtual ICollection<RegistroModeracion> RegistroModeracions { get; set; } = new List<RegistroModeracion>();
+
+    public virtual ICollection<ReporteCampana> ReporteCampanas { get; set; } = new List<ReporteCampana>();
 
     public virtual RequisitosPrequirurgico? RequisitosPrequirurgico { get; set; }
 

@@ -127,6 +127,12 @@ namespace AlakWeb.Api.Controllers
             {
                 query = query.Where(c => c.IdSede == idSede.Value);
             }
+            else
+            {
+                query = query.Where(c =>
+                    c.VisiblePublico &&
+                    (c.Estado == "ACTIVA" || c.Estado == "CUPO_LLENO" || c.Estado == "REPORTADA"));
+            }
 
             var lista = await query
                 .OrderByDescending(c => c.FechaPublicacion)
@@ -212,6 +218,7 @@ namespace AlakWeb.Api.Controllers
                 CupoMaximo = cupo,
                 CupoDisponible = cupo,
                 Estado = "ACTIVA",
+                VisiblePublico = true,
                 FechaPublicacion = DateTime.Now
             };
 
