@@ -116,7 +116,7 @@ public partial class AlakDbContext : DbContext
 
             entity.Property(e => e.IdCampana).HasColumnName("id_campana");
             entity.Property(e => e.Servicio)
-                .HasColumnType("enum('ESTERILIZACION','VACUNACION','CONSULTA','DESPARASITACION')")
+                .HasColumnType("enum('ESTERILIZACION','VACUNACION','VACUNACION_ANTIRRABICA','CONSULTA','DESPARASITACION')")
                 .HasColumnName("servicio");
 
             entity.HasOne(d => d.IdCampanaNavigation).WithMany(p => p.CampanaServicios)

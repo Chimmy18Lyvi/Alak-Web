@@ -284,7 +284,7 @@ namespace AlakWeb.Api.Controllers
             if (t.Contains("ESTERILIZ")) return "ESTERILIZACION";
             if (t.Contains("VACUN") || t.Contains("ANTIRR")) return "VACUNACION_ANTIRRABICA";
             if (t.Contains("DESPARASIT")) return "DESPARASITACION";
-            return "CONSULTA_GENERAL";
+            return "CONSULTA";
         }
     }
 }

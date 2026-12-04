@@ -6,13 +6,17 @@ import { MOCK_SEDES } from '../mocks';
 import { AdminSedeMetrics, Sede, SedeFilter, SedeRegistrationDto, SedeStatus } from '../models';
 
 export interface CrearSedePayload {
-  idMunicipio: number;
+  idMunicipio?: number;
+  municipio?: string;
   denominacion: string;
-  tipoSede: 'ORGANIZACION_CIVIL' | 'CLINICA_PARTICULAR' | 'DEPENDENCIA_GOBIERNO';
+  tipoSede: string;
   telefono: string;
   correoOficial: string;
   cedulaProfesional?: string;
   dependenciaMunicipal?: string;
+  direccion?: string;
+  responsable?: string;
+  servicios?: string[];
 }
 
 export interface SedeApiResponse {
@@ -25,10 +29,11 @@ export interface SedeApiResponse {
   correoOficial: string;
   cedulaProfesional?: string;
   dependenciaMunicipal?: string;
+  nombramientoOficial?: string;
+  avisoFuncionamiento?: string;
   estado: string;
   motivoRechazo?: string;
   fechaSolicitud: string;
-  fechaValidacion?: string;
 }
 
 @Injectable({
@@ -96,44 +101,24 @@ export class SedesService {
       .pipe(map((item) => this.mapApiToSede(item)));
   }
 
-  /** Registra una nueva sede en MySQL (POST /api/Sedes) */
-  registrarSedeReal(
-    payload: CrearSedePayload,
-    _municipioNombre?: string,
-    _responsable?: string,
-  ): Observable<SedeApiResponse> {
-    return this.http.post<SedeApiResponse>(this.apiUrl, payload).pipe(
-      tap((created) => {
-        const mapped = this.mapApiToSede(created);
-        this.sedesSubject.next([mapped, ...this.sedesSubject.getValue()]);
-      }),
-    );
-  }
-
-  /** Registra una nueva solicitud de sede desde el modal de 2 pasos (POST /api/Sedes/solicitud) */
+  /** Registra una nueva sede en MySQL a través del endpoint unificado POST /api/Sedes */
   registerSede(dto: SedeRegistrationDto): Observable<Sede> {
-    return this.http.post<any>(`${this.apiUrl}/solicitud`, dto).pipe(
-      map((res): Sede => ({
-        id: res.id,
-        fechaIngreso: res.fechaIngreso || new Date().toLocaleDateString('es-MX', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        }),
-        entidad: res.entidad || dto.orgName,
-        tipo: res.tipo || dto.type,
-        contacto: res.responsable || dto.contactName,
-        telefono: res.telefono || dto.phone,
-        email: res.email || dto.email,
-        municipio: res.municipio || dto.municipio,
-        direccion: res.direccion || dto.address,
-        cedula: res.cedula || dto.cedula,
-        responsable: res.responsable || dto.contactName,
-        status: 'pendiente',
-        docs: { acta: 'pendiente', cedula: 'pendiente' },
-      })),
-      tap((created) => {
-        this.sedesSubject.next([created, ...this.sedesSubject.getValue()]);
+    const payload: CrearSedePayload = {
+      municipio: dto.municipio,
+      denominacion: dto.orgName,
+      tipoSede: dto.type,
+      telefono: dto.phone,
+      correoOficial: dto.email,
+      cedulaProfesional: dto.cedula,
+      direccion: dto.address,
+      responsable: dto.contactName,
+      servicios: dto.services,
+    };
+
+    return this.http.post<SedeApiResponse>(this.apiUrl, payload).pipe(
+      map((created) => this.mapApiToSede(created)),
+      tap((mapped) => {
+        this.sedesSubject.next([mapped, ...this.sedesSubject.getValue()]);
       }),
       catchError((err) => {
         console.error('Error al registrar sede en MySQL:', err);
@@ -200,13 +185,13 @@ export class SedesService {
       }),
       entidad: item.denominacion,
       tipo: tipoLabels[item.tipoSede] ?? item.tipoSede,
-      contacto: item.dependenciaMunicipal ?? item.denominacion,
+      contacto: item.nombramientoOficial || item.dependenciaMunicipal || item.denominacion,
       telefono: item.telefono,
       email: item.correoOficial,
       municipio: item.municipioNombre || 'Guadalajara',
-      direccion: item.dependenciaMunicipal || 'ZMG, Jalisco',
+      direccion: item.avisoFuncionamiento || item.dependenciaMunicipal || 'ZMG, Jalisco',
       cedula: item.cedulaProfesional ?? 'No registrada',
-      responsable: item.dependenciaMunicipal ?? 'Titular de Sede',
+      responsable: item.nombramientoOficial || item.dependenciaMunicipal || 'Titular de Sede',
       status,
       docs: { acta: docStatus, cedula: docStatus },
       motivoRechazo: item.motivoRechazo,

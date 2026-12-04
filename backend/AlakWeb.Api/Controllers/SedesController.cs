@@ -6,13 +6,17 @@ namespace AlakWeb.Api.Controllers
 {
     public class CrearSedeDto
     {
-        public uint IdMunicipio { get; set; }
+        public uint? IdMunicipio { get; set; }
+        public string? Municipio { get; set; }
         public string Denominacion { get; set; } = string.Empty;
         public string TipoSede { get; set; } = "CLINICA_PARTICULAR";
         public string Telefono { get; set; } = string.Empty;
         public string CorreoOficial { get; set; } = string.Empty;
         public string? CedulaProfesional { get; set; }
         public string? DependenciaMunicipal { get; set; }
+        public string? Direccion { get; set; }
+        public string? Responsable { get; set; }
+        public List<string>? Servicios { get; set; }
     }
 
     public class RechazarSedeDto
@@ -31,6 +35,8 @@ namespace AlakWeb.Api.Controllers
         public string CorreoOficial { get; set; } = string.Empty;
         public string? CedulaProfesional { get; set; }
         public string? DependenciaMunicipal { get; set; }
+        public string? NombramientoOficial { get; set; }
+        public string? AvisoFuncionamiento { get; set; }
         public string Estado { get; set; } = string.Empty;
         public string? MotivoRechazo { get; set; }
         public DateTime FechaSolicitud { get; set; }
@@ -58,6 +64,8 @@ namespace AlakWeb.Api.Controllers
             CorreoOficial = s.CorreoOficial,
             CedulaProfesional = s.CedulaProfesional,
             DependenciaMunicipal = s.DependenciaMunicipal,
+            NombramientoOficial = s.NombramientoOficial,
+            AvisoFuncionamiento = s.AvisoFuncionamiento,
             Estado = s.Estado,
             MotivoRechazo = s.MotivoRechazo,
             FechaSolicitud = s.FechaSolicitud
@@ -99,24 +107,64 @@ namespace AlakWeb.Api.Controllers
         [HttpPost]
         public async Task<ActionResult<SedeResponseDto>> PostSede([FromBody] CrearSedeDto dto)
         {
-            var municipio = await _context.Municipios.FindAsync(dto.IdMunicipio);
+            if (string.IsNullOrWhiteSpace(dto.Denominacion) ||
+                string.IsNullOrWhiteSpace(dto.Telefono) ||
+                string.IsNullOrWhiteSpace(dto.CorreoOficial))
+            {
+                return BadRequest(new { message = "Completa los campos obligatorios de la sede." });
+            }
+
+            Municipio? municipio = null;
+            if (dto.IdMunicipio.HasValue && dto.IdMunicipio.Value > 0)
+            {
+                municipio = await _context.Municipios.FindAsync(dto.IdMunicipio.Value);
+            }
+            else if (!string.IsNullOrWhiteSpace(dto.Municipio))
+            {
+                var municipioNombre = dto.Municipio.Trim();
+                var municipios = await _context.Municipios.ToListAsync();
+                municipio = municipios.FirstOrDefault(m =>
+                    m.Nombre.Equals(municipioNombre, StringComparison.OrdinalIgnoreCase))
+                    ?? municipios.FirstOrDefault(m =>
+                        m.Nombre.Contains(municipioNombre, StringComparison.OrdinalIgnoreCase) ||
+                        municipioNombre.Contains(m.Nombre, StringComparison.OrdinalIgnoreCase))
+                    ?? municipios.FirstOrDefault();
+            }
+
             if (municipio == null)
             {
                 return BadRequest(new { message = "El municipio seleccionado no existe." });
             }
 
-            var tiposValidos = new[] { "ORGANIZACION_CIVIL", "CLINICA_PARTICULAR", "DEPENDENCIA_GOBIERNO" };
-            var tipoNormalizado = tiposValidos.Contains(dto.TipoSede) ? dto.TipoSede : "CLINICA_PARTICULAR";
+            var tipoNormalizado = MapTipoSede(dto.TipoSede);
+            var telefonoLimpio = dto.Telefono.Trim();
+            if (telefonoLimpio.Length > 15) telefonoLimpio = telefonoLimpio[..15];
+
+            var cedulaLimpia = string.IsNullOrWhiteSpace(dto.CedulaProfesional)
+                ? null
+                : dto.CedulaProfesional.Trim();
+            if (cedulaLimpia != null && cedulaLimpia.Length > 20)
+                cedulaLimpia = cedulaLimpia[..20];
+
+            var dependencia = string.IsNullOrWhiteSpace(dto.DependenciaMunicipal)
+                ? (dto.Servicios is { Count: > 0 } ? $"Servicios: {string.Join(", ", dto.Servicios)}" : null)
+                : dto.DependenciaMunicipal.Trim();
+            if (dependencia != null && dependencia.Length > 150)
+                dependencia = dependencia[..150];
 
             var nuevaSede = new Sede
             {
-                IdMunicipio = dto.IdMunicipio,
-                Denominacion = dto.Denominacion.Trim(),
+                IdMunicipio = municipio.IdMunicipio,
+                Denominacion = dto.Denominacion.Trim().Length > 200
+                    ? dto.Denominacion.Trim()[..200]
+                    : dto.Denominacion.Trim(),
                 TipoSede = tipoNormalizado,
-                Telefono = dto.Telefono.Trim(),
-                CorreoOficial = dto.CorreoOficial.Trim(),
-                CedulaProfesional = string.IsNullOrWhiteSpace(dto.CedulaProfesional) ? null : dto.CedulaProfesional.Trim(),
-                DependenciaMunicipal = string.IsNullOrWhiteSpace(dto.DependenciaMunicipal) ? null : dto.DependenciaMunicipal.Trim(),
+                Telefono = telefonoLimpio,
+                CorreoOficial = dto.CorreoOficial.Trim().ToLowerInvariant(),
+                CedulaProfesional = cedulaLimpia,
+                DependenciaMunicipal = dependencia,
+                NombramientoOficial = string.IsNullOrWhiteSpace(dto.Responsable) ? null : dto.Responsable.Trim(),
+                AvisoFuncionamiento = string.IsNullOrWhiteSpace(dto.Direccion) ? null : dto.Direccion.Trim(),
                 Estado = "PENDIENTE",
                 MotivoRechazo = null,
                 FechaSolicitud = DateTime.Now
@@ -141,6 +189,7 @@ namespace AlakWeb.Api.Controllers
 
             sede.Estado = "APROBADA";
             sede.MotivoRechazo = null;
+            sede.FechaVerificacion = DateTime.Now;
 
             await _context.SaveChangesAsync();
             return Ok(MapToDto(sede));
@@ -163,109 +212,25 @@ namespace AlakWeb.Api.Controllers
 
             sede.Estado = "RECHAZADA";
             sede.MotivoRechazo = dto.MotivoRechazo.Trim();
+            sede.FechaVerificacion = DateTime.Now;
 
             await _context.SaveChangesAsync();
             return Ok(MapToDto(sede));
         }
 
-        // POST: api/Sedes/solicitud
-        [HttpPost("solicitud")]
-        public async Task<ActionResult<object>> SolicitarSede([FromBody] SolicitarSedeDto dto)
+        private static string MapTipoSede(string? type)
         {
-            if (string.IsNullOrWhiteSpace(dto.OrgName) ||
-                string.IsNullOrWhiteSpace(dto.Type) ||
-                string.IsNullOrWhiteSpace(dto.Municipio) ||
-                string.IsNullOrWhiteSpace(dto.Phone) ||
-                string.IsNullOrWhiteSpace(dto.Email))
-            {
-                return BadRequest(new { message = "Completa todos los campos obligatorios de la sede." });
-            }
+            var raw = (type ?? string.Empty).Trim();
+            var upper = raw.ToUpperInvariant();
+            if (upper is "ORGANIZACION_CIVIL" or "CLINICA_PARTICULAR" or "DEPENDENCIA_GOBIERNO")
+                return upper;
 
-            var municipioNombre = dto.Municipio.Trim();
-            var municipios = await _context.Municipios.ToListAsync();
-            var municipio = municipios.FirstOrDefault(m =>
-                m.Nombre.Equals(municipioNombre, StringComparison.OrdinalIgnoreCase))
-                ?? municipios.FirstOrDefault(m =>
-                    m.Nombre.Contains(municipioNombre, StringComparison.OrdinalIgnoreCase) ||
-                    municipioNombre.Contains(m.Nombre, StringComparison.OrdinalIgnoreCase))
-                ?? municipios.FirstOrDefault();
-
-            if (municipio == null)
-            {
-                return BadRequest(new { message = "No hay municipios registrados en la base de datos." });
-            }
-
-            var tipoSede = MapTipoSede(dto.Type);
-            var telefonoLimpio = dto.Phone.Trim();
-            if (telefonoLimpio.Length > 15) telefonoLimpio = telefonoLimpio[..15];
-
-            var cedulaLimpia = string.IsNullOrWhiteSpace(dto.Cedula) ? null : dto.Cedula.Trim();
-            if (cedulaLimpia != null && cedulaLimpia.Length > 20) cedulaLimpia = cedulaLimpia[..20];
-
-            var infoExtra = string.Join(" · ", new[]
-            {
-                string.IsNullOrWhiteSpace(dto.ContactName) ? null : $"Resp: {dto.ContactName.Trim()}",
-                string.IsNullOrWhiteSpace(dto.Address) ? null : dto.Address.Trim(),
-                dto.Services is { Count: > 0 } ? $"Servicios: {string.Join(", ", dto.Services)}" : null
-            }.Where(x => x != null));
-
-            if (infoExtra.Length > 150) infoExtra = infoExtra[..150];
-
-            var nuevaSede = new Sede
-            {
-                IdMunicipio = municipio.IdMunicipio,
-                Denominacion = dto.OrgName.Trim().Length > 200 ? dto.OrgName.Trim()[..200] : dto.OrgName.Trim(),
-                TipoSede = tipoSede,
-                Telefono = telefonoLimpio,
-                CorreoOficial = dto.Email.Trim().ToLowerInvariant(),
-                CedulaProfesional = cedulaLimpia,
-                NombramientoOficial = string.IsNullOrWhiteSpace(dto.ContactName) ? null : dto.ContactName.Trim(),
-                AvisoFuncionamiento = string.IsNullOrWhiteSpace(dto.Address) ? null : dto.Address.Trim(),
-                DependenciaMunicipal = string.IsNullOrWhiteSpace(infoExtra) ? null : infoExtra,
-                Estado = "PENDIENTE",
-                FechaSolicitud = DateTime.Now
-            };
-
-            _context.Sedes.Add(nuevaSede);
-            await _context.SaveChangesAsync();
-
-            return CreatedAtAction(nameof(GetSede), new { id = nuevaSede.IdSede }, new
-            {
-                id = nuevaSede.IdSede,
-                entidad = nuevaSede.Denominacion,
-                tipo = dto.Type,
-                municipio = municipio.Nombre,
-                telefono = nuevaSede.Telefono,
-                email = nuevaSede.CorreoOficial,
-                cedula = nuevaSede.CedulaProfesional ?? "PENDIENTE",
-                responsable = dto.ContactName,
-                direccion = dto.Address,
-                status = "pendiente",
-                fechaIngreso = nuevaSede.FechaSolicitud.ToString("yyyy-MM-dd")
-            });
-        }
-
-        private static string MapTipoSede(string type)
-        {
-            var normalized = type.Trim().ToLowerInvariant();
-            if (normalized.Contains("dependencia") || normalized.Contains("gobierno") || normalized.Contains("municipal"))
+            var lower = raw.ToLowerInvariant();
+            if (lower.Contains("dependencia") || lower.Contains("gobierno") || lower.Contains("municipal"))
                 return "DEPENDENCIA_GOBIERNO";
-            if (normalized.Contains("clínica") || normalized.Contains("clinica") || normalized.Contains("particular"))
+            if (lower.Contains("clínica") || lower.Contains("clinica") || lower.Contains("particular"))
                 return "CLINICA_PARTICULAR";
             return "ORGANIZACION_CIVIL";
         }
-    }
-
-    public class SolicitarSedeDto
-    {
-        public string OrgName { get; set; } = string.Empty;
-        public string Type { get; set; } = string.Empty;
-        public string Address { get; set; } = string.Empty;
-        public string Municipio { get; set; } = string.Empty;
-        public string Phone { get; set; } = string.Empty;
-        public string Email { get; set; } = string.Empty;
-        public string Cedula { get; set; } = string.Empty;
-        public List<string> Services { get; set; } = new();
-        public string ContactName { get; set; } = string.Empty;
     }
 }

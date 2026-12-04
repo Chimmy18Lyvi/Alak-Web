@@ -328,8 +328,7 @@ export class CampaignsService {
       VACUNACION: 'Vacunación Antirrábica',
       VACUNACION_ANTIRRABICA: 'Vacunación Antirrábica',
       DESPARASITACION: 'Desparasitación',
-      CONSULTA: 'Consulta General',
-      CONSULTA_GENERAL: 'Consulta General',
+      CONSULTA: 'Consulta Preventiva',
     };
     return labels[code] ?? code;
   }
