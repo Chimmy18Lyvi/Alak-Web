@@ -19,6 +19,8 @@ public partial class Citum
 
     public bool AceptaCompromisoAyuno { get; set; }
 
+    public string? HorarioSlot { get; set; }
+
     public virtual CampanaSalud IdCampanaNavigation { get; set; } = null!;
 
     public virtual Mascotum IdMascotaNavigation { get; set; } = null!;

@@ -146,6 +146,9 @@ public partial class AlakDbContext : DbContext
                 .HasMaxLength(30)
                 .HasColumnName("folio");
             entity.Property(e => e.AceptaCompromisoAyuno).HasColumnName("acepta_compromiso_ayuno");
+            entity.Property(e => e.HorarioSlot)
+                .HasMaxLength(20)
+                .HasColumnName("horario_slot");
             entity.Property(e => e.Estado)
                 .HasDefaultValueSql("'CONFIRMADA'")
                 .HasColumnType("enum('CONFIRMADA','CANCELADA','ATENDIDA','NO_ASISTIO')")

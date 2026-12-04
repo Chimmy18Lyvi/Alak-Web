@@ -691,7 +691,12 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                     </div>
 
                     <div class="text-xs text-charcoal-light space-y-1">
-                      <p><strong>Campaña:</strong> {{ cita.campana }} ({{ cita.fechaCampana }})</p>
+                      <p>
+                        <strong>Campaña:</strong> {{ cita.campana }} ({{ cita.fechaCampana }})
+                        @if (cita.horario) {
+                          <span> · 🕐 {{ cita.horario }}</span>
+                        }
+                      </p>
                       <p>
                         <strong>Mascota:</strong> {{ cita.mascota?.nombre }} ·
                         {{ cita.mascota?.especie }} ({{ cita.mascota?.edadMeses }} meses,

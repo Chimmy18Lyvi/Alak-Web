@@ -134,6 +134,10 @@ namespace AlakWeb.Api.Controllers
             _context.Mascota.Add(mascota);
             await _context.SaveChangesAsync();
 
+            var slotLimpio = string.IsNullOrWhiteSpace(dto.Slot) ? null : dto.Slot.Trim();
+            if (slotLimpio != null && slotLimpio.Length > 20)
+                slotLimpio = slotLimpio[..20];
+
             var folio = $"ALAK-GDL-{DateTime.Now:yyyy}-{Random.Shared.Next(1000, 9999)}";
             var nuevaCita = new Citum
             {
@@ -143,7 +147,8 @@ namespace AlakWeb.Api.Controllers
                 IdMascota = mascota.IdMascota,
                 FechaReserva = DateTime.Now,
                 Estado = "CONFIRMADA",
-                AceptaCompromisoAyuno = dto.Fasting
+                AceptaCompromisoAyuno = dto.Fasting,
+                HorarioSlot = slotLimpio
             };
 
             campana.CupoDisponible -= 1;
@@ -190,6 +195,7 @@ namespace AlakWeb.Api.Controllers
                 folio = cita.Folio,
                 estado = cita.Estado,
                 fechaReserva = cita.FechaReserva,
+                horario = cita.HorarioSlot,
                 aceptaCompromisoAyuno = cita.AceptaCompromisoAyuno,
                 campana = cita.IdCampanaNavigation?.Titulo,
                 sede = cita.IdCampanaNavigation?.IdSedeNavigation?.Denominacion,
