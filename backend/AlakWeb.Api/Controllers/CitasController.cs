@@ -129,6 +129,68 @@ namespace AlakWeb.Api.Controllers
                 createdAt = nuevaCita.FechaReserva.ToString("O")
             });
         }
+
+        // GET: api/Citas/detalle/ALAK-GDL-2026-0102
+        [HttpGet("detalle/{folio}")]
+        public async Task<ActionResult<object>> GetDetalleFolio(string folio)
+        {
+            var cita = await _context.Cita
+                .Include(c => c.IdCampanaNavigation)
+                    .ThenInclude(camp => camp.IdSedeNavigation)
+                .Include(c => c.IdMascotaNavigation)
+                .Include(c => c.IdUsuarioNavigation)
+                .FirstOrDefaultAsync(c => c.Folio == folio.Trim().ToUpper());
+
+            if (cita == null) return NotFound("Folio no encontrado.");
+
+            return Ok(new
+            {
+                folio = cita.Folio,
+                estado = cita.Estado,
+                fechaReserva = cita.FechaReserva,
+                aceptaCompromisoAyuno = cita.AceptaCompromisoAyuno,
+                campana = cita.IdCampanaNavigation?.Titulo,
+                sede = cita.IdCampanaNavigation?.IdSedeNavigation?.Denominacion,
+                fechaCampana = cita.IdCampanaNavigation?.FechaInicio.ToString("yyyy-MM-dd"),
+                mascota = new
+                {
+                    nombre = cita.IdMascotaNavigation?.Nombre,
+                    especie = cita.IdMascotaNavigation?.Especie,
+                    edadMeses = cita.IdMascotaNavigation?.EdadAproxMeses,
+                    pesoKg = cita.IdMascotaNavigation?.PesoKg
+                },
+                tutor = cita.IdUsuarioNavigation?.Nombre
+            });
+        }
+
+        // PATCH: api/Citas/ALAK-GDL-2026-0102/estado
+        [HttpPatch("{folio}/estado")]
+        public async Task<ActionResult<object>> ActualizarEstadoCita(string folio, [FromBody] CambiarEstadoCitaDto dto)
+        {
+            var cita = await _context.Cita
+                .Include(c => c.IdCampanaNavigation)
+                .FirstOrDefaultAsync(c => c.Folio == folio.Trim().ToUpper());
+
+            if (cita == null) return NotFound("Folio no encontrado.");
+
+            var nuevoEstado = dto.Estado.Trim().ToUpper();
+            var validos = new[] { "CONFIRMADA", "CANCELADA", "ATENDIDA", "NO_ASISTIO" };
+            if (!validos.Contains(nuevoEstado))
+                return BadRequest("Estado inválido. Usa: CONFIRMADA, CANCELADA, ATENDIDA o NO_ASISTIO.");
+
+            // Si se cancela una cita activa, devuelve 1 lugar a la campaña
+            if (nuevoEstado == "CANCELADA" && cita.Estado != "CANCELADA" && cita.IdCampanaNavigation != null)
+            {
+                cita.IdCampanaNavigation.CupoDisponible += 1;
+                if (cita.IdCampanaNavigation.Estado == "CUPO_LLENO")
+                    cita.IdCampanaNavigation.Estado = "ACTIVA";
+            }
+
+            cita.Estado = nuevoEstado;
+            await _context.SaveChangesAsync();
+
+            return Ok(new { folio = cita.Folio, estado = cita.Estado });
+        }
     }
 
     public class AgendarPublicoDto
@@ -141,5 +203,10 @@ namespace AlakWeb.Api.Controllers
         public string? PetWeight { get; set; }
         public bool Fasting { get; set; }
         public bool Healthy { get; set; }
+    }
+
+    public class CambiarEstadoCitaDto
+    {
+        public string Estado { get; set; } = string.Empty;
     }
 }

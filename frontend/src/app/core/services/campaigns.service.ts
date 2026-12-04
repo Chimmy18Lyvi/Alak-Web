@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+﻿import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, delay, map, tap } from 'rxjs/operators';
@@ -75,7 +75,6 @@ export class CampaignsService {
     this.loadFromBackend();
   }
 
-  /** Carga municipios y campañas reales desde .NET 8 + MySQL */
   loadFromBackend(): void {
     this.http.get<any[]>(`${this.apiUrl}/Municipios`).subscribe({
       next: (data) => {
@@ -125,7 +124,6 @@ export class CampaignsService {
     });
   }
 
-  /** Guarda la cita en MySQL vía POST /api/Citas/agendar-publico */
   bookAppointment(request: BookingRequest): Observable<BookingConfirmation> {
     const payload = {
       campaignId: request.campaignId,
@@ -169,24 +167,38 @@ export class CampaignsService {
 
   createSedeCampaign(dto: CreateSedeCampaignDto): Observable<SedeCampaign> {
     const payload = {
-      idSede: 1,
       titulo: dto.title,
-      descripcion: `${dto.tipo} en ${dto.direccion}`,
+      descripcion: `${dto.tipo} en ${dto.direccion} (${dto.municipio})`,
       fechaInicio: dto.fecha,
       fechaFin: dto.fecha,
-      horaApertura: dto.horaInicio.length === 5 ? `${dto.horaInicio}:00` : dto.horaInicio,
-      horaCierre: dto.horaFin.length === 5 ? `${dto.horaFin}:00` : dto.horaFin,
+      horaApertura: dto.horaInicio,
+      horaCierre: dto.horaFin,
       esGratuita: dto.costo === 'gratuito',
-      cuotaRecuperacion: dto.costo === 'cuota' ? Number(dto.cuota.replace(/[^0-9.]/g, '')) || 150 : 0,
+      cuotaRecuperacion:
+        dto.costo === 'cuota' ? Number(dto.cuota.replace(/[^0-9.]/g, '')) || 150 : 0,
       habilitaCitas: true,
-      cupoMaximo: dto.total ?? 80,
-      cupoDisponible: dto.total ?? 80,
-      estado: dto.asDraft ? 'BORRADOR' : 'ACTIVA',
+      cupoMaximo: dto.total ?? 40,
     };
 
-    return this.http.post<any>(`${this.apiUrl}/Campanas`, payload).pipe(
-      map((created) => this.mapApiToSedeCampaign(created)),
+    return this.http.post<any>(`${this.apiUrl}/Campanas/crear-sede`, payload).pipe(
       tap(() => this.loadFromBackend()),
+      map((res) => ({
+        id: res.idCampana,
+        title: res.titulo,
+        tipo: dto.tipo,
+        municipio: dto.municipio,
+        direccion: dto.direccion,
+        fecha: res.fechaInicio,
+        horaInicio: dto.horaInicio,
+        horaFin: dto.horaFin,
+        costo: dto.costo,
+        cuota: dto.cuota,
+        cupoLleno: false,
+        status: 'activa',
+        inscritos: 0,
+        total: res.cupoDisponible,
+        requisitos: dto.requisitos,
+      })),
     );
   }
 
@@ -201,12 +213,27 @@ export class CampaignsService {
     });
   }
 
-  toggleSedeCampaignCupo(id: number): Observable<SedeCampaign> {
-    const existing = this.sedeCampaignsSubject.getValue().find((c) => c.id === id);
-    if (!existing) {
-      return throwError(() => new Error(`Campaña de sede #${id} no encontrada.`));
-    }
-    return this.updateSedeCampaign(id, { cupoLleno: !existing.cupoLleno });
+  toggleSedeCampaignCupo(id: number): Observable<any> {
+    return this.http
+      .patch<any>(`${this.apiUrl}/Campanas/${id}/cupo`, {})
+      .pipe(tap(() => this.loadFromBackend()));
+  }
+
+  getFolioDetalle(folio: string): Observable<any> {
+    return this.http.get<any>(
+      `${this.apiUrl}/Citas/detalle/${encodeURIComponent(folio.trim().toUpperCase())}`,
+    );
+  }
+
+  updateCitaEstado(
+    folio: string,
+    estado: 'ATENDIDA' | 'CANCELADA' | 'NO_ASISTIO',
+  ): Observable<any> {
+    return this.http
+      .patch<any>(`${this.apiUrl}/Citas/${encodeURIComponent(folio.trim().toUpperCase())}/estado`, {
+        estado,
+      })
+      .pipe(tap(() => this.loadFromBackend()));
   }
 
   updateSedeCampaign(id: number, patch: Partial<SedeCampaign>): Observable<SedeCampaign> {
@@ -242,7 +269,10 @@ export class CampaignsService {
       organizer: c.idSedeNavigation?.denominacion || 'Sede Veterinaria ZMG',
       verified: c.idSedeNavigation?.estado === 'VERIFICADA' || true,
       location: c.idSedeNavigation?.denominacion || 'Sede Oficial',
-      address: c.ubicacion?.direccion || c.idSedeNavigation?.dependenciaMunicipal || 'Zona Metropolitana de Guadalajara',
+      address:
+        c.ubicacion?.direccion ||
+        c.idSedeNavigation?.dependenciaMunicipal ||
+        'Zona Metropolitana de Guadalajara',
       municipio: c.idSedeNavigation?.idMunicipioNavigation?.nombre || 'Guadalajara',
       date: c.fechaInicio,
       hours: `${(c.horaApertura || '09:00').slice(0, 5)} - ${(c.horaCierre || '14:00').slice(0, 5)}`,
@@ -282,7 +312,12 @@ export class CampaignsService {
       costo: gratuita ? 'gratuito' : 'cuota',
       cuota: gratuita ? '' : `$${c.cuotaRecuperacion}`,
       cupoLleno: disponible === 0,
-      status: c.estado === 'BORRADOR' ? 'borrador' : c.estado === 'FINALIZADA' ? 'finalizada' : 'activa',
+      status:
+        c.estado === 'BORRADOR'
+          ? 'borrador'
+          : c.estado === 'CONCLUIDA' || c.estado === 'FINALIZADA'
+            ? 'finalizada'
+            : 'activa',
       inscritos: Math.max(0, maximo - disponible),
       total: maximo,
       requisitos: ['Ayuno de 8 horas', 'Mascota sana'],
