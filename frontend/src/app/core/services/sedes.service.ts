@@ -1,13 +1,39 @@
-import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { delay, map, tap } from 'rxjs/operators';
 import { MOCK_SEDES } from '../mocks';
 import { AdminSedeMetrics, Sede, SedeFilter, SedeRegistrationDto } from '../models';
 
+export interface CrearSedePayload {
+  idMunicipio: number;
+  denominacion: string;
+  tipoSede: 'ORGANIZACION_CIVIL' | 'CLINICA_PARTICULAR' | 'DEPENDENCIA_GOBIERNO';
+  telefono: string;
+  correoOficial: string;
+  cedulaProfesional?: string;
+  dependenciaMunicipal?: string;
+}
+
+export interface SedeApiResponse {
+  idSede: number;
+  idMunicipio: number;
+  denominacion: string;
+  tipoSede: string;
+  telefono: string;
+  correoOficial: string;
+  cedulaProfesional?: string;
+  estado: string;
+  fechaSolicitud: string;
+}
+
 @Injectable({
   providedIn: 'root',
 })
 export class SedesService {
+  private readonly http = inject(HttpClient);
+  private readonly apiUrl = 'http://localhost:5164/api/Sedes';
+
   private readonly sedesSubject = new BehaviorSubject<Sede[]>(structuredClone(MOCK_SEDES));
 
   readonly sedes$: Observable<Sede[]> = this.sedesSubject.asObservable();
@@ -25,57 +51,79 @@ export class SedesService {
     })),
   );
 
-  /** Reads and filters sedes in memory with simulated 300ms latency. */
+  /** Envía el registro de una nueva sede a la API .NET (POST /api/Sedes) con estado PENDIENTE */
+  registrarSedeReal(payload: CrearSedePayload, municipioNombre: string, responsable: string): Observable<SedeApiResponse> {
+    return this.http.post<SedeApiResponse>(this.apiUrl, payload).pipe(
+      tap((created) => {
+        const newSede: Sede = {
+          id: created.idSede,
+          fechaIngreso: new Date(created.fechaSolicitud).toLocaleDateString('es-MX', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          }),
+          entidad: created.denominacion,
+          tipo: created.tipoSede,
+          contacto: responsable || created.denominacion,
+          telefono: created.telefono,
+          email: created.correoOficial,
+          municipio: municipioNombre,
+          direccion: 'ZMG, Jalisco',
+          cedula: created.cedulaProfesional ?? 'En revisión',
+          responsable: responsable || created.denominacion,
+          status: 'pendiente',
+          docs: { acta: 'pendiente', cedula: 'pendiente' },
+        };
+        this.sedesSubject.next([newSede, ...this.sedesSubject.getValue()]);
+      }),
+    );
+  }
+
   getSedes(filter?: SedeFilter): Observable<Sede[]> {
     const filtered = this.applyFilter(this.sedesSubject.getValue(), filter);
     return of(structuredClone(filtered)).pipe(delay(300));
   }
 
-  /** Returns only verified/approved sedes. */
   getVerifiedSedes(): Observable<Sede[]> {
     return this.getSedes({ status: 'aprobada' });
   }
 
-  /** Reads a single sede by ID. */
   getSedeById(id: number): Observable<Sede | undefined> {
     const found = this.sedesSubject.getValue().find((s) => s.id === id);
     return of(found ? structuredClone(found) : undefined).pipe(delay(300));
   }
 
-  /** Registers a new sede application with pending verification status in memory. */
   registerSede(dto: SedeRegistrationDto): Observable<Sede> {
-    const formattedDate = new Date().toLocaleDateString('es-MX', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-
-    const newSede: Sede = {
-      id: Date.now(),
-      fechaIngreso: formattedDate,
-      entidad: dto.orgName,
-      tipo: dto.type,
-      contacto: dto.contactName,
-      telefono: dto.phone,
-      email: dto.email,
-      municipio: dto.municipio,
-      direccion: dto.address,
-      cedula: dto.cedula,
-      responsable: dto.contactName,
-      status: 'pendiente',
-      docs: { acta: 'pendiente', cedula: 'pendiente' },
-    };
-
-    return of(newSede).pipe(
-      delay(300),
-      tap((created) => {
-        const current = this.sedesSubject.getValue();
-        this.sedesSubject.next([created, ...current]);
-      }),
+    return this.registrarSedeReal(
+      {
+        idMunicipio: 1,
+        denominacion: dto.orgName,
+        tipoSede: 'CLINICA_PARTICULAR',
+        telefono: dto.phone,
+        correoOficial: dto.email,
+        cedulaProfesional: dto.cedula,
+      },
+      dto.municipio,
+      dto.contactName,
+    ).pipe(
+      map((created) => ({
+        id: created.idSede,
+        fechaIngreso: created.fechaSolicitud,
+        entidad: created.denominacion,
+        tipo: created.tipoSede,
+        contacto: dto.contactName,
+        telefono: created.telefono,
+        email: created.correoOficial,
+        municipio: dto.municipio,
+        direccion: dto.address,
+        cedula: dto.cedula,
+        responsable: dto.contactName,
+        status: 'pendiente',
+        docs: { acta: 'pendiente', cedula: 'pendiente' },
+      })),
     );
   }
 
-  /** Approves a sede application and marks attached documents as approved in memory. */
   approveSede(id: number): Observable<Sede> {
     return this.updateSede(id, {
       status: 'aprobada',
@@ -84,7 +132,6 @@ export class SedesService {
     });
   }
 
-  /** Rejects a sede application with a required justification reason in memory. */
   rejectSede(id: number, motivoRechazo: string): Observable<Sede> {
     return this.updateSede(id, {
       status: 'rechazada',
@@ -92,7 +139,6 @@ export class SedesService {
     });
   }
 
-  /** Edits an existing sede record in memory. */
   updateSede(id: number, patch: Partial<Sede>): Observable<Sede> {
     const current = this.sedesSubject.getValue();
     const target = current.find((s) => s.id === id);
@@ -115,26 +161,17 @@ export class SedesService {
   }
 
   private applyFilter(list: Sede[], filter?: SedeFilter): Sede[] {
-    if (!filter) {
-      return list;
-    }
-
+    if (!filter) return list;
     const search = filter.search?.trim().toLowerCase() ?? '';
-
     return list.filter((s) => {
-      const matchStatus =
-        !filter.status || filter.status === 'todas' || s.status === filter.status;
-      const matchMunicipio =
-        !filter.municipio ||
-        filter.municipio === 'Todos' ||
-        s.municipio === filter.municipio;
+      const matchStatus = !filter.status || filter.status === 'todas' || s.status === filter.status;
+      const matchMunicipio = !filter.municipio || filter.municipio === 'Todos' || s.municipio === filter.municipio;
       const matchSearch =
         !search ||
         s.entidad.toLowerCase().includes(search) ||
         s.contacto.toLowerCase().includes(search) ||
         s.municipio.toLowerCase().includes(search) ||
         s.email.toLowerCase().includes(search);
-
       return matchStatus && matchMunicipio && matchSearch;
     });
   }

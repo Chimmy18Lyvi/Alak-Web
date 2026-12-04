@@ -55,7 +55,7 @@ import { CampaignsService, MetricsService, SedesService } from '../../core/servi
             <div
               class="inline-flex items-center gap-2 bg-cream-light border border-border rounded-full px-4 py-1.5 shadow-sm"
             >
-              <span class="text-sm">🐾</span>
+              <span class="text-sm">📍</span>
               <span class="text-xs font-600 text-sage-mid">
                 Jornadas en la Zona Metropolitana de Guadalajara
               </span>
@@ -248,7 +248,7 @@ import { CampaignsService, MetricsService, SedesService } from '../../core/servi
 
                     <div class="space-y-1.5 text-xs text-charcoal-light">
                       <p>📍 {{ c.location }} — {{ c.address }}</p>
-                      <p>🗓 {{ c.date }} | {{ c.hours }}</p>
+                      <p>🗓️ {{ c.date }} | {{ c.hours }}</p>
                     </div>
 
                     <div class="flex items-center gap-1.5">
@@ -370,7 +370,7 @@ import { CampaignsService, MetricsService, SedesService } from '../../core/servi
                     : 'bg-cream-light border-border text-charcoal-light hover:border-sage-mid'
                 "
               >
-                <div class="text-2xl mb-1.5">🏙️</div>
+                <div class="text-2xl mb-1.5">🏛️</div>
                 <p class="text-xs font-600 leading-snug">{{ m }}</p>
               </button>
             }
@@ -492,50 +492,105 @@ import { CampaignsService, MetricsService, SedesService } from '../../core/servi
       @if (showRegisterModal()) {
         <div
           class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-charcoal/60 backdrop-blur-sm"
-          (click)="showRegisterModal.set(false)"
+          (click)="closeRegisterModal()"
         >
           <div
             class="bg-cream-light w-full max-w-md rounded-3xl border border-border shadow-2xl p-6 space-y-3"
             (click)="$event.stopPropagation()"
           >
             <div class="flex items-center justify-between">
-              <h3 class="font-800 text-charcoal text-lg">Registrar sede</h3>
+              <div>
+                <p class="text-[10px] font-700 text-terracotta uppercase tracking-widest">
+                  Registro de sede
+                </p>
+                <h3 class="font-800 text-charcoal text-lg">Publicar Sede</h3>
+              </div>
               <button
                 type="button"
-                (click)="showRegisterModal.set(false)"
+                (click)="closeRegisterModal()"
                 class="w-8 h-8 rounded-full bg-cream-surface cursor-pointer"
               >
                 ✕
               </button>
             </div>
+
             @if (sedeRegistered()) {
-              <p class="text-sm text-sage font-600 py-4 text-center">
-                ¡Solicitud enviada! Ya puedes revisarla en el panel /admin.
-              </p>
+              <div class="text-center py-4 space-y-3">
+                <p class="text-sm text-sage font-700">
+                  ¡Solicitud registrada en la base de datos!
+                </p>
+                <p class="text-xs text-muted">
+                  Tu sede quedó con estado <strong>PENDIENTE</strong> para revisión documental.
+                </p>
+                <button
+                  type="button"
+                  (click)="closeRegisterModal()"
+                  class="w-full py-2.5 rounded-xl bg-sage text-white font-700 text-sm cursor-pointer"
+                >
+                  Entendido
+                </button>
+              </div>
             } @else {
               <input
                 [(ngModel)]="registerOrgName"
-                placeholder="Nombre de la clínica u organización"
+                placeholder="Nombre de la clínica u organización *"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
               />
+
+              <select
+                [(ngModel)]="registerTipoSede"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm text-charcoal"
+              >
+                <option value="CLINICA_PARTICULAR">Clínica Particular</option>
+                <option value="ORGANIZACION_CIVIL">Organización Civil (AC)</option>
+                <option value="DEPENDENCIA_GOBIERNO">Dependencia de Gobierno</option>
+              </select>
+
+              <select
+                [(ngModel)]="registerIdMunicipio"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm text-charcoal"
+              >
+                <option [ngValue]="1">Guadalajara</option>
+                <option [ngValue]="2">Zapopan</option>
+                <option [ngValue]="3">San Pedro Tlaquepaque</option>
+                <option [ngValue]="4">Tonalá</option>
+                <option [ngValue]="5">Tlajomulco de Zúñiga</option>
+                <option [ngValue]="6">El Salto</option>
+              </select>
+
               <input
-                [(ngModel)]="registerContact"
-                placeholder="Responsable veterinario"
+                [(ngModel)]="registerPhone"
+                type="tel"
+                maxlength="15"
+                placeholder="Teléfono de contacto (10 dígitos) *"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
               />
+
               <input
                 [(ngModel)]="registerEmail"
                 type="email"
-                placeholder="correo@clinica.mx"
+                placeholder="correo@clinica.mx *"
                 class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
               />
+
+              <input
+                [(ngModel)]="registerCedula"
+                maxlength="20"
+                placeholder="Cédula profesional (opcional)"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
+              />
+
+              @if (registerError()) {
+                <p class="text-xs text-terracotta font-600">{{ registerError() }}</p>
+              }
+
               <button
                 type="button"
-                [disabled]="!registerOrgName || !registerContact || !registerEmail"
+                [disabled]="submittingSede() || !registerOrgName || !registerPhone || !registerEmail"
                 (click)="submitSedeRegistration()"
                 class="w-full py-2.5 rounded-xl bg-terracotta text-white font-700 text-sm disabled:opacity-40 cursor-pointer"
               >
-                Enviar solicitud
+                {{ submittingSede() ? 'Guardando...' : 'Enviar solicitud' }}
               </button>
             }
           </div>
@@ -567,6 +622,8 @@ export class LandingComponent implements OnInit {
   readonly bookingConfirmation = signal<BookingConfirmation | null>(null);
   readonly showRegisterModal = signal<boolean>(false);
   readonly sedeRegistered = signal<boolean>(false);
+  readonly submittingSede = signal<boolean>(false);
+  readonly registerError = signal<string>('');
 
   filterMunicipio = 'Todos los municipios';
   filterServicio = 'Todos los servicios';
@@ -577,8 +634,21 @@ export class LandingComponent implements OnInit {
   bookingPetSpecies = '';
 
   registerOrgName = '';
-  registerContact = '';
+  registerTipoSede: 'ORGANIZACION_CIVIL' | 'CLINICA_PARTICULAR' | 'DEPENDENCIA_GOBIERNO' =
+    'CLINICA_PARTICULAR';
+  registerIdMunicipio = 1;
+  registerPhone = '';
   registerEmail = '';
+  registerCedula = '';
+
+  private readonly municipiosMap: Record<number, string> = {
+    1: 'Guadalajara',
+    2: 'Zapopan',
+    3: 'San Pedro Tlaquepaque',
+    4: 'Tonalá',
+    5: 'Tlajomulco de Zúñiga',
+    6: 'El Salto',
+  };
 
   ngOnInit(): void {
     this.campaignsService.getCatalogOptions().subscribe((opts) => {
@@ -655,21 +725,45 @@ export class LandingComponent implements OnInit {
       .subscribe((conf) => this.bookingConfirmation.set(conf));
   }
 
+  closeRegisterModal(): void {
+    this.showRegisterModal.set(false);
+    this.sedeRegistered.set(false);
+    this.registerError.set('');
+  }
+
   submitSedeRegistration(): void {
+    this.submittingSede.set(true);
+    this.registerError.set('');
+
     this.sedesService
-      .registerSede({
-        orgName: this.registerOrgName,
-        type: 'Clínica veterinaria acreditada',
-        address: 'ZMG, Jalisco',
-        municipio: 'Guadalajara',
-        phone: '33 0000 0000',
-        email: this.registerEmail,
-        cedula: 'PENDIENTE',
-        services: ['Esterilización'],
-        contactName: this.registerContact,
-      })
-      .subscribe(() => {
-        this.sedeRegistered.set(true);
+      .registrarSedeReal(
+        {
+          idMunicipio: Number(this.registerIdMunicipio),
+          denominacion: this.registerOrgName,
+          tipoSede: this.registerTipoSede,
+          telefono: this.registerPhone,
+          correoOficial: this.registerEmail,
+          cedulaProfesional: this.registerCedula,
+        },
+        this.municipiosMap[Number(this.registerIdMunicipio)] ?? 'Guadalajara',
+        this.registerOrgName,
+      )
+      .subscribe({
+        next: () => {
+          this.submittingSede.set(false);
+          this.sedeRegistered.set(true);
+          this.registerOrgName = '';
+          this.registerPhone = '';
+          this.registerEmail = '';
+          this.registerCedula = '';
+        },
+        error: (err) => {
+          this.submittingSede.set(false);
+          this.registerError.set(
+            err?.error?.message ??
+              'No se pudo conectar con el servidor. Verifica que la API .NET esté encendida.',
+          );
+        },
       });
   }
 
