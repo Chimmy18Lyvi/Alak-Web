@@ -51,8 +51,8 @@ import { SedesService } from '../../../core/services';
             </div>
             <h3 class="font-800 text-charcoal text-xl mb-2">¡Solicitud enviada!</h3>
             <p class="text-sm text-muted mb-6">
-              Revisaremos tu documentación en 3–5 días hábiles y te contactaremos a
-              <strong class="text-charcoal">{{ email }}</strong>.
+              Revisaremos tu documentación en 3–5 días hábiles. También creamos tu cuenta de gestor
+              con <strong class="text-charcoal">{{ email }}</strong> para que puedas iniciar sesión.
             </p>
             <button
               type="button"
@@ -240,6 +240,45 @@ import { SedesService } from '../../../core/services';
                 </div>
               </div>
 
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="text-xs font-600 text-charcoal-light block mb-1">
+                    Contraseña <span class="text-terracotta">*</span>
+                  </label>
+                  <input
+                    type="password"
+                    [(ngModel)]="password"
+                    (ngModelChange)="error.set('')"
+                    placeholder="••••••••"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm focus:outline-none focus:ring-2 focus:ring-terracotta"
+                  />
+                </div>
+                <div>
+                  <label class="text-xs font-600 text-charcoal-light block mb-1">
+                    Confirmar <span class="text-terracotta">*</span>
+                  </label>
+                  <input
+                    type="password"
+                    [(ngModel)]="confirmPassword"
+                    (ngModelChange)="error.set('')"
+                    placeholder="••••••••"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm focus:outline-none focus:ring-2 focus:ring-terracotta"
+                  />
+                </div>
+              </div>
+
+              <label class="flex items-start gap-2 pt-1 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  [(ngModel)]="aceptaPolitica"
+                  (ngModelChange)="error.set('')"
+                  class="mt-0.5 rounded border-border text-sage focus:ring-sage"
+                />
+                <span class="text-[11px] text-charcoal-light leading-snug">
+                  Acepto el aviso de privacidad y las políticas de uso de Alak'.
+                </span>
+              </label>
+
               <div class="flex gap-2.5 pt-1">
                 <button
                   type="button"
@@ -287,6 +326,9 @@ export class SedeRegisterModalComponent {
   services: string[] = [];
   phone = '';
   email = '';
+  password = '';
+  confirmPassword = '';
+  aceptaPolitica = true;
 
   @HostListener('window:keydown.escape')
   onEscape(): void {
@@ -314,8 +356,30 @@ export class SedeRegisterModalComponent {
   }
 
   submit(): void {
-    if (!this.contactName.trim() || !this.cedula.trim() || !this.phone.trim() || !this.email.trim()) {
-      this.error.set('Por favor completa los datos del responsable, cédula, teléfono y correo.');
+    if (
+      !this.contactName.trim() ||
+      !this.cedula.trim() ||
+      !this.phone.trim() ||
+      !this.email.trim() ||
+      !this.password ||
+      !this.confirmPassword
+    ) {
+      this.error.set('Por favor completa todos los campos obligatorios, incluyendo contraseña.');
+      return;
+    }
+
+    if (this.password.length < 6) {
+      this.error.set('La contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+
+    if (this.password !== this.confirmPassword) {
+      this.error.set('Las contraseñas no coinciden.');
+      return;
+    }
+
+    if (!this.aceptaPolitica) {
+      this.error.set('Debes aceptar el aviso de privacidad para registrar la sede.');
       return;
     }
 
@@ -333,6 +397,9 @@ export class SedeRegisterModalComponent {
         cedula: this.cedula.trim(),
         services: this.services,
         contactName: this.contactName.trim(),
+        password: this.password,
+        confirmPassword: this.confirmPassword,
+        aceptaPolitica: this.aceptaPolitica,
       })
       .subscribe({
         next: () => {

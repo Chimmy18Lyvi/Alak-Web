@@ -40,4 +40,7 @@ export interface SedeRegistrationDto {
   cedula: string;
   services: string[];
   contactName: string;
+  password: string;
+  confirmPassword: string;
+  aceptaPolitica: boolean;
 }

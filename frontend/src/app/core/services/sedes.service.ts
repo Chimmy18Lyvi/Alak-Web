@@ -17,6 +17,9 @@ export interface CrearSedePayload {
   direccion?: string;
   responsable?: string;
   servicios?: string[];
+  contrasena: string;
+  confirmarContrasena: string;
+  aceptaPolitica: boolean;
 }
 
 export interface SedeApiResponse {
@@ -101,7 +104,7 @@ export class SedesService {
       .pipe(map((item) => this.mapApiToSede(item)));
   }
 
-  /** Registra una nueva sede en MySQL a través del endpoint unificado POST /api/Sedes */
+  /** Registra una nueva sede y su usuario gestor en MySQL (POST /api/Sedes) */
   registerSede(dto: SedeRegistrationDto): Observable<Sede> {
     const payload: CrearSedePayload = {
       municipio: dto.municipio,
@@ -113,6 +116,9 @@ export class SedesService {
       direccion: dto.address,
       responsable: dto.contactName,
       servicios: dto.services,
+      contrasena: dto.password,
+      confirmarContrasena: dto.confirmPassword,
+      aceptaPolitica: dto.aceptaPolitica,
     };
 
     return this.http.post<SedeApiResponse>(this.apiUrl, payload).pipe(
