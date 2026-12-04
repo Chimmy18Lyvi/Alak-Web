@@ -4,14 +4,12 @@ import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, delay, map, tap } from 'rxjs/operators';
 import {
   BOOKING_TIME_SLOTS,
+  LANDING_IMAGES,
   MODALIDADES_FILTER,
-  MOCK_PUBLIC_CAMPAIGNS,
-  MOCK_SEDE_CAMPAIGNS,
-  MUNICIPIOS_FILTER,
   REQUISITOS_OPCIONES_SEDE,
   SERVICIOS_FILTER,
   TIPOS_SERVICIO_SEDE,
-} from '../mocks';
+} from '../constants';
 import {
   BookingConfirmation,
   BookingRequest,
@@ -36,14 +34,10 @@ export class CampaignsService {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = 'http://localhost:5164/api';
 
-  private readonly publicCampaignsSubject = new BehaviorSubject<PublicCampaign[]>(
-    structuredClone(MOCK_PUBLIC_CAMPAIGNS),
-  );
-  private readonly sedeCampaignsSubject = new BehaviorSubject<SedeCampaign[]>(
-    structuredClone(MOCK_SEDE_CAMPAIGNS),
-  );
+  private readonly publicCampaignsSubject = new BehaviorSubject<PublicCampaign[]>([]);
+  private readonly sedeCampaignsSubject = new BehaviorSubject<SedeCampaign[]>([]);
   private readonly bookingsSubject = new BehaviorSubject<BookingConfirmation[]>([]);
-  private readonly municipiosSubject = new BehaviorSubject<string[]>([...MUNICIPIOS_FILTER]);
+  private readonly municipiosSubject = new BehaviorSubject<string[]>(['Todos los municipios']);
 
   readonly publicCampaigns$: Observable<PublicCampaign[]> =
     this.publicCampaignsSubject.asObservable();
@@ -262,7 +256,7 @@ export class CampaignsService {
 
     return {
       id: c.idCampana,
-      img: 'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=800&q=80',
+      img: LANDING_IMAGES.defaultCampaign,
       imgAlt: c.titulo,
       title: c.titulo,
       organizer: c.sedeNombre || 'Sede Veterinaria ZMG',

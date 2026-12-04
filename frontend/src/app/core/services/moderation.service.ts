@@ -2,7 +2,6 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
-import { MOCK_AUDIT_CAMPAIGNS } from '../mocks';
 import {
   AuditCampaign,
   CreateReportDto,
@@ -40,10 +39,8 @@ export class ModerationService {
   constructor() {
     if (this.authService.isAdmin()) {
       this.refreshAuditCampaigns().subscribe({
-        error: () => this.useFallbackMocks(),
+        error: (err) => console.warn('No se pudieron cargar campañas de moderación:', err?.message),
       });
-    } else {
-      this.auditCampaignsSubject.next(structuredClone(MOCK_AUDIT_CAMPAIGNS));
     }
   }
 
@@ -149,12 +146,6 @@ export class ModerationService {
       : [updated, ...current];
     this.auditCampaignsSubject.next(nextList);
     this.campaignsService.loadFromBackend();
-  }
-
-  private useFallbackMocks(): void {
-    if (this.auditCampaignsSubject.getValue().length === 0) {
-      this.auditCampaignsSubject.next(structuredClone(MOCK_AUDIT_CAMPAIGNS));
-    }
   }
 
   private applyFilter(list: AuditCampaign[], filter?: ModerationFilter): AuditCampaign[] {

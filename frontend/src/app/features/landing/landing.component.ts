@@ -1,9 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { LANDING_IMAGES, MUNICIPIOS_ZMG } from '../../core/mocks';
+import { LANDING_IMAGES } from '../../core/constants';
 import {
   BookingConfirmation,
   ClinicalRequirement,
@@ -504,7 +504,7 @@ import { SedeRegisterModalComponent } from './components/sede-register-modal.com
             </h2>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-            @for (m of municipiosZmg; track m) {
+            @for (m of municipiosBadges(); track m) {
               <button
                 type="button"
                 (click)="selectMunicipio(m)"
@@ -761,7 +761,6 @@ export class LandingComponent implements OnInit, OnDestroy {
   private campaignsSub?: Subscription;
 
   readonly images = LANDING_IMAGES;
-  readonly municipiosZmg = MUNICIPIOS_ZMG;
   readonly currentUser = this.authService.currentUser;
 
   readonly filteredCampaigns = signal<PublicCampaign[]>([]);
@@ -769,6 +768,9 @@ export class LandingComponent implements OnInit, OnDestroy {
   readonly requirements = signal<ClinicalRequirement[]>([]);
   readonly faqs = signal<FaqItem[]>([]);
   readonly municipiosOptions = signal<string[]>([]);
+  readonly municipiosBadges = computed(() =>
+    this.municipiosOptions().filter((m) => m !== 'Todos los municipios'),
+  );
   readonly serviciosOptions = signal<string[]>([]);
   readonly modalidadesOptions = signal<string[]>([]);
   readonly bookingSlots = signal<string[]>([]);

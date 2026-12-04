@@ -1,13 +1,12 @@
-import { ClinicalRequirement, FaqItem, ImpactStat, PlatformMetrics } from '../models';
+import { ClinicalRequirement, FaqItem } from '../models';
 
-export const MOCK_IMPACT_STATS: ImpactStat[] = [
-  { val: '14', label: 'Campañas activas este mes', color: '#D97736' },
-  { val: '8', label: 'Sedes oficiales y clínicas certificadas', color: '#2E5A44' },
-  { val: '6', label: 'Municipios con cobertura ZMG', color: '#D97736' },
-  { val: '💚', label: 'Gratis & Bajo Costo — Cuotas claras y transparentes', color: '#2E5A44' },
-];
+export const LANDING_IMAGES = {
+  hero: 'https://images.unsplash.com/photo-1563460716037-460a3ad24ba9?w=900&h=1000&fit=crop&auto=format',
+  defaultCampaign:
+    'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=800&q=80',
+} as const;
 
-export const MOCK_CLINICAL_REQUIREMENTS: ClinicalRequirement[] = [
+export const CLINICAL_REQUIREMENTS: ClinicalRequirement[] = [
   {
     icon: '🕐',
     title: 'Ayuno estricto (8 a 12 horas)',
@@ -30,7 +29,7 @@ export const MOCK_CLINICAL_REQUIREMENTS: ClinicalRequirement[] = [
   },
 ];
 
-export const MOCK_FAQS: FaqItem[] = [
+export const FAQS: FaqItem[] = [
   {
     q: '¿Necesito cita previa para todas las campañas?',
     a: 'No. Algunas campañas como las de vacunación masiva operan por orden de llegada (turno libre). Las de esterilización generalmente requieren cita previa por la complejidad del procedimiento. Revisa la modalidad de cada campaña.',
@@ -49,13 +48,63 @@ export const MOCK_FAQS: FaqItem[] = [
   },
 ];
 
-export const MOCK_MUNICIPAL_BADGES: string[] = ['GDL', 'ZPN', 'TLQ', 'TNL', 'TLJ', 'ELS'];
+export const SERVICIOS_FILTER: string[] = [
+  'Todos los servicios',
+  'Esterilización Felina',
+  'Esterilización Canina',
+  'Vacuna Antirrábica',
+  'Desparasitación',
+];
 
-export const MOCK_PLATFORM_METRICS: PlatformMetrics = {
-  campanasPublicasActivas: 14,
-  sedesVerificadas: 8,
-  sedesPendientes: 3,
-  campanasEnRevision: 1,
-  municipiosCobertura: 6,
-  inscripcionesTotales: 107,
-};
+export const MODALIDADES_FILTER: string[] = [
+  'Todas las modalidades',
+  'Con Cita Previa',
+  'Atención Libre por Turno',
+];
+
+export const BOOKING_TIME_SLOTS: string[] = [
+  '08:30 AM',
+  '09:00 AM',
+  '09:30 AM',
+  '10:00 AM',
+  '10:30 AM',
+  '11:00 AM',
+  '11:30 AM',
+  '12:00 PM',
+];
+
+export const TIPOS_SERVICIO_SEDE: string[] = [
+  'Esterilización',
+  'Vacunación antirrábica',
+  'Vacunación múltiple',
+  'Desparasitación',
+  'Consulta preventiva',
+];
+
+export const REQUISITOS_OPCIONES_SEDE: string[] = [
+  'Ayuno 8 hrs',
+  'Ayuno 12 hrs',
+  'Edad mínima 4 meses',
+  'Edad mínima 6 meses',
+  'Cartilla de vacunación',
+  'Con correa',
+  'En transportadora',
+  'No lactantes',
+  'No en celo',
+  'Mascotas sanas',
+  'Peso mínimo 2 kg',
+];
+
+export const TIPOS_SEDE_OPCIONES: string[] = [
+  'Dependencia municipal',
+  'Clínica veterinaria acreditada',
+  'Organización civil (OSC)',
+  'Rescatista verificado',
+];
+
+export const SERVICIOS_SEDE_OPCIONES: string[] = [
+  'Vacunación antirrábica',
+  'Esterilización',
+  'Desparasitación',
+  'Consulta preventiva',
+];

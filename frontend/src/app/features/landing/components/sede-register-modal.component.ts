@@ -4,17 +4,16 @@ import {
   EventEmitter,
   HostListener,
   Input,
+  OnDestroy,
+  OnInit,
   Output,
   inject,
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import {
-  MUNICIPIOS_ZMG,
-  SERVICIOS_SEDE_OPCIONES,
-  TIPOS_SEDE_OPCIONES,
-} from '../../../core/mocks';
-import { SedesService } from '../../../core/services';
+import { Subscription } from 'rxjs';
+import { SERVICIOS_SEDE_OPCIONES, TIPOS_SEDE_OPCIONES } from '../../../core/constants';
+import { CampaignsService, SedesService } from '../../../core/services';
 
 @Component({
   selector: 'app-sede-register-modal',
@@ -303,14 +302,17 @@ import { SedesService } from '../../../core/services';
     </div>
   `,
 })
-export class SedeRegisterModalComponent {
+export class SedeRegisterModalComponent implements OnInit, OnDestroy {
   private readonly sedesService = inject(SedesService);
+  private readonly campaignsService = inject(CampaignsService);
+  private sub?: Subscription;
 
   @Input() municipiosOptions: string[] = [];
   @Output() closed = new EventEmitter<void>();
 
   readonly tiposSede = TIPOS_SEDE_OPCIONES;
   readonly serviciosSede = SERVICIOS_SEDE_OPCIONES;
+  readonly apiMunicipios = signal<string[]>([]);
 
   readonly step = signal<1 | 2>(1);
   readonly submitting = signal(false);
@@ -330,13 +332,23 @@ export class SedeRegisterModalComponent {
   confirmPassword = '';
   aceptaPolitica = true;
 
+  ngOnInit(): void {
+    this.sub = this.campaignsService.municipios$.subscribe((list) => {
+      this.apiMunicipios.set(list);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.sub?.unsubscribe();
+  }
+
   @HostListener('window:keydown.escape')
   onEscape(): void {
     this.closed.emit();
   }
 
   availableMunicipios(): string[] {
-    const source = this.municipiosOptions.length > 0 ? this.municipiosOptions : MUNICIPIOS_ZMG;
+    const source = this.municipiosOptions.length > 0 ? this.municipiosOptions : this.apiMunicipios();
     return source.filter((m) => !m.toLowerCase().includes('todos'));
   }
 

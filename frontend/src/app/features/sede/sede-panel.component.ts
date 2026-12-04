@@ -2,11 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
-import {
-  MUNICIPIOS_ZMG,
-  REQUISITOS_OPCIONES_SEDE,
-  TIPOS_SERVICIO_SEDE,
-} from '../../core/mocks';
+import { REQUISITOS_OPCIONES_SEDE, TIPOS_SERVICIO_SEDE } from '../../core/constants';
 import { Sede, SedeCampaign, SedeCampaignMetrics, SedeStatus } from '../../core/models';
 import { AuthService, CampaignsService, SedesService } from '../../core/services';
 
@@ -385,7 +381,7 @@ import { AuthService, CampaignsService, SedesService } from '../../core/services
                       class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
                     >
                       <option value="">Seleccionar...</option>
-                      @for (m of municipios; track m) {
+                      @for (m of municipios(); track m) {
                         <option [value]="m">{{ m }}</option>
                       }
                     </select>
@@ -776,7 +772,7 @@ export class SedePanelComponent implements OnInit, OnDestroy {
   });
 
   readonly tiposServicio = TIPOS_SERVICIO_SEDE;
-  readonly municipios = MUNICIPIOS_ZMG;
+  readonly municipios = signal<string[]>([]);
   readonly requisitosOpciones = REQUISITOS_OPCIONES_SEDE;
 
   formTitle = '';
@@ -801,6 +797,11 @@ export class SedePanelComponent implements OnInit, OnDestroy {
     this.subs.add(this.sedesService.sedes$.subscribe((sedes) => this.allSedes.set(sedes)));
     this.subs.add(
       this.campaignsService.sedeCampaigns$.subscribe((list) => this.allCampaigns.set(list)),
+    );
+    this.subs.add(
+      this.campaignsService.municipios$.subscribe((list) =>
+        this.municipios.set(list.filter((m) => m !== 'Todos los municipios')),
+      ),
     );
     this.sedesService.loadFromBackend();
     this.campaignsService.loadFromBackend();

@@ -2,7 +2,6 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
-import { MOCK_SEDES } from '../mocks';
 import { AdminSedeMetrics, Sede, SedeFilter, SedeRegistrationDto, SedeStatus } from '../models';
 import { AuthService } from './auth.service';
 
@@ -71,18 +70,12 @@ export class SedesService {
 
   loadFromBackend(): void {
     if (!this.authService.isAdmin() && !this.authService.isSede()) {
-      if (this.sedesSubject.getValue().length === 0) {
-        this.sedesSubject.next(structuredClone(MOCK_SEDES));
-      }
       return;
     }
 
     this.refreshSedes().subscribe({
       error: (err) => {
-        console.warn('Usando catálogo local de sedes:', err?.message);
-        if (this.sedesSubject.getValue().length === 0) {
-          this.sedesSubject.next(structuredClone(MOCK_SEDES));
-        }
+        console.warn('No se pudieron cargar sedes desde el backend:', err?.message);
       },
     });
   }
