@@ -21,6 +21,7 @@ namespace AlakWeb.Api.Controllers
         {
             return await _context.CampanaSaluds
                 .Include(c => c.IdSedeNavigation)
+                    .ThenInclude(s => s.IdMunicipioNavigation)
                 .Include(c => c.CampanaServicios)
                 .Include(c => c.RequisitosPrequirurgico)
                 .Include(c => c.Ubicacion)
@@ -33,6 +34,7 @@ namespace AlakWeb.Api.Controllers
         {
             var campana = await _context.CampanaSaluds
                 .Include(c => c.IdSedeNavigation)
+                    .ThenInclude(s => s.IdMunicipioNavigation)
                 .Include(c => c.CampanaServicios)
                 .Include(c => c.RequisitosPrequirurgico)
                 .Include(c => c.Ubicacion)
@@ -46,7 +48,6 @@ namespace AlakWeb.Api.Controllers
         [HttpPost]
         public async Task<ActionResult<CampanaSalud>> PostCampana(CampanaSalud campana)
         {
-            campana.CupoDisponible = campana.CupoMaximo;
             _context.CampanaSaluds.Add(campana);
             await _context.SaveChangesAsync();
 
