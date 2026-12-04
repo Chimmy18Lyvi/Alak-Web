@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using AlakWeb.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -65,8 +66,17 @@ namespace AlakWeb.Api.Controllers
             if (campana == null) return BadRequest("La campaña especificada no existe.");
             if (campana.CupoDisponible == 0) return BadRequest("La campaña ya no tiene cupo disponible.");
 
-            // Obtiene el primer usuario disponible (o crea uno ciudadano por defecto si la tabla está vacía)
-            var usuario = await _context.Usuarios.FirstOrDefaultAsync();
+            // Usa el usuario autenticado si viene en el JWT; de lo contrario usa un usuario ciudadano por defecto
+            Usuario? usuario = null;
+            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (uint.TryParse(userIdClaim, out var authUserId))
+            {
+                usuario = await _context.Usuarios.FirstOrDefaultAsync(u => u.IdUsuario == authUserId && u.Activo != false);
+            }
+
+            usuario ??= await _context.Usuarios
+                .FirstOrDefaultAsync(u => u.Rol == "USUARIO_REGISTRADO");
+
             if (usuario == null)
             {
                 usuario = new Usuario
