@@ -11,7 +11,7 @@ import {
   ImpactStat,
   PublicCampaign,
 } from '../../core/models';
-import { AuthService, CampaignsService, MetricsService } from '../../core/services';
+import { AuthService, CampaignsService, MetricsService, ModerationService } from '../../core/services';
 import { LoginModalComponent } from './components/login-modal.component';
 import { SedeRegisterModalComponent } from './components/sede-register-modal.component';
 
@@ -401,18 +401,27 @@ import { SedeRegisterModalComponent } from './components/sede-register-modal.com
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      (click)="openBooking(c)"
-                      class="mt-auto w-full py-2.5 rounded-xl text-sm font-700 transition-all cursor-pointer"
-                      [ngClass]="
-                        c.btnStyle === 'primary'
-                          ? 'bg-terracotta text-white hover:bg-terracotta-dark'
-                          : 'border-2 border-sage text-sage hover:bg-sage hover:text-white'
-                      "
-                    >
-                      {{ c.btnLabel }}
-                    </button>
+                    <div class="mt-auto space-y-2">
+                      <button
+                        type="button"
+                        (click)="openBooking(c)"
+                        class="w-full py-2.5 rounded-xl text-sm font-700 transition-all cursor-pointer"
+                        [ngClass]="
+                          c.btnStyle === 'primary'
+                            ? 'bg-terracotta text-white hover:bg-terracotta-dark'
+                            : 'border-2 border-sage text-sage hover:bg-sage hover:text-white'
+                        "
+                      >
+                        {{ c.btnLabel }}
+                      </button>
+                      <button
+                        type="button"
+                        (click)="openReport(c)"
+                        class="w-full text-center text-[11px] font-600 text-muted hover:text-coral transition-colors cursor-pointer"
+                      >
+                        ⚑ Reportar irregularidad
+                      </button>
+                    </div>
                   </div>
                 </article>
               }
@@ -639,6 +648,107 @@ import { SedeRegisterModalComponent } from './components/sede-register-modal.com
           (closed)="showRegisterModal.set(false)"
         />
       }
+
+      <!-- Citizen Report Modal -->
+      @if (reportingCampaign(); as repCamp) {
+        <div
+          class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-charcoal/60 backdrop-blur-sm"
+          (click)="closeReport()"
+        >
+          <div
+            class="bg-cream-light w-full max-w-md rounded-3xl border border-border shadow-2xl p-6 space-y-3"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-[10px] font-700 text-coral uppercase tracking-widest">
+                  Reportar campaña
+                </p>
+                <h3 class="font-800 text-charcoal text-base">{{ repCamp.title }}</h3>
+              </div>
+              <button
+                type="button"
+                (click)="closeReport()"
+                class="w-8 h-8 rounded-full bg-cream-surface text-charcoal-light cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            @if (reportSent()) {
+              <div class="text-center py-4 space-y-3">
+                <p class="text-3xl">🛡️</p>
+                <p class="font-700 text-charcoal text-sm">¡Reporte recibido!</p>
+                <p class="text-xs text-muted">
+                  Nuestro equipo de moderación revisará esta campaña a la brevedad.
+                </p>
+                <button
+                  type="button"
+                  (click)="closeReport()"
+                  class="w-full py-2.5 rounded-xl bg-sage text-white font-700 text-sm cursor-pointer"
+                >
+                  Cerrar
+                </button>
+              </div>
+            } @else {
+              @if (reportError()) {
+                <p class="text-xs text-coral bg-[#FEF0ED] border border-[#F5C5BB] rounded-lg px-3 py-2">
+                  {{ reportError() }}
+                </p>
+              }
+
+              <div>
+                <label class="text-xs font-600 text-charcoal-light block mb-1">
+                  Motivo del reporte *
+                </label>
+                <select
+                  [(ngModel)]="reportTipo"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
+                >
+                  <option value="">Seleccionar...</option>
+                  <option value="Información incorrecta">Información incorrecta</option>
+                  <option value="Cobro irregular">Cobro irregular</option>
+                  <option value="Requisitos incompletos">Requisitos incompletos</option>
+                  <option value="Irregularidad sanitaria">Irregularidad sanitaria</option>
+                  <option value="Otro">Otro</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="text-xs font-600 text-charcoal-light block mb-1">
+                  Tu nombre (opcional)
+                </label>
+                <input
+                  [(ngModel)]="reportAutor"
+                  placeholder="Usuario anónimo"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
+                />
+              </div>
+
+              <div>
+                <label class="text-xs font-600 text-charcoal-light block mb-1">
+                  Describe lo sucedido *
+                </label>
+                <textarea
+                  [(ngModel)]="reportDescripcion"
+                  rows="3"
+                  placeholder="Explica brevemente el problema..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-border bg-cream text-sm"
+                ></textarea>
+              </div>
+
+              <button
+                type="button"
+                [disabled]="reportSubmitting() || !reportTipo || !reportDescripcion.trim()"
+                (click)="submitReport(repCamp)"
+                class="w-full py-2.5 rounded-xl bg-terracotta text-white font-700 text-sm disabled:opacity-40 cursor-pointer"
+              >
+                {{ reportSubmitting() ? 'Enviando...' : 'Enviar reporte' }}
+              </button>
+            }
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -646,6 +756,7 @@ export class LandingComponent implements OnInit, OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly campaignsService = inject(CampaignsService);
   private readonly metricsService = inject(MetricsService);
+  private readonly moderationService = inject(ModerationService);
 
   private campaignsSub?: Subscription;
 
@@ -669,6 +780,10 @@ export class LandingComponent implements OnInit, OnDestroy {
   readonly bookingConfirmation = signal<BookingConfirmation | null>(null);
   readonly showLoginModal = signal<boolean>(false);
   readonly showRegisterModal = signal<boolean>(false);
+  readonly reportingCampaign = signal<PublicCampaign | null>(null);
+  readonly reportSubmitting = signal<boolean>(false);
+  readonly reportSent = signal<boolean>(false);
+  readonly reportError = signal<string>('');
 
   filterMunicipio = 'Todos los municipios';
   filterServicio = 'Todos los servicios';
@@ -677,6 +792,10 @@ export class LandingComponent implements OnInit, OnDestroy {
   bookingSlot = '';
   bookingPetName = '';
   bookingPetSpecies = '';
+
+  reportTipo = '';
+  reportAutor = '';
+  reportDescripcion = '';
 
   ngOnInit(): void {
     this.campaignsService.getCatalogOptions().subscribe((opts) => {
@@ -763,6 +882,44 @@ export class LandingComponent implements OnInit, OnDestroy {
         checks: { fasting: true, healthy: true },
       })
       .subscribe((conf) => this.bookingConfirmation.set(conf));
+  }
+
+  openReport(campaign: PublicCampaign): void {
+    this.reportingCampaign.set(campaign);
+    this.reportSent.set(false);
+    this.reportError.set('');
+    this.reportTipo = '';
+    this.reportAutor = this.currentUser()?.nombre || '';
+    this.reportDescripcion = '';
+  }
+
+  closeReport(): void {
+    this.reportingCampaign.set(null);
+    this.reportSent.set(false);
+    this.reportError.set('');
+  }
+
+  submitReport(campaign: PublicCampaign): void {
+    if (!this.reportTipo || !this.reportDescripcion.trim()) return;
+    this.reportSubmitting.set(true);
+    this.reportError.set('');
+
+    this.moderationService
+      .addCitizenReport(campaign.id, {
+        autor: this.reportAutor.trim() || 'Usuario anónimo',
+        tipo: this.reportTipo,
+        descripcion: this.reportDescripcion.trim(),
+      })
+      .subscribe({
+        next: () => {
+          this.reportSubmitting.set(false);
+          this.reportSent.set(true);
+        },
+        error: (err) => {
+          this.reportSubmitting.set(false);
+          this.reportError.set(err?.message || 'No se pudo enviar el reporte.');
+        },
+      });
   }
 
   logout(): void {

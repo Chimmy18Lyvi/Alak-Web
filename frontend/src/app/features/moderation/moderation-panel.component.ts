@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import {
   AuditCampaign,
   ModerationCampaignStatus,
@@ -31,7 +32,9 @@ import { AuthService, ModerationService } from '../../core/services';
         </div>
 
         <nav class="flex-1 px-3 py-4">
-          <div class="px-3 py-2.5 rounded-xl bg-terracotta text-white text-xs font-600 flex justify-between">
+          <div
+            class="px-3 py-2.5 rounded-xl bg-terracotta text-white text-xs font-600 flex justify-between"
+          >
             <span>Moderación</span>
             <span class="bg-white/20 px-1.5 py-0.5 rounded-full text-[10px]">
               {{ metrics().reportada }}
@@ -67,7 +70,7 @@ import { AuthService, ModerationService } from '../../core/services';
                 Moderación y Auditoría de Campañas
               </h1>
               <p class="text-xs text-muted">
-                Revisa, edita y gestiona la visibilidad de las campañas publicadas
+                Revisa, edita y gestiona la visibilidad de las campañas publicadas en MySQL
               </p>
             </div>
             @if (metrics().reportada > 0) {
@@ -86,7 +89,7 @@ import { AuthService, ModerationService } from '../../core/services';
             <input
               [(ngModel)]="search"
               (ngModelChange)="loadCampaigns()"
-              placeholder="Buscar campaña o sede..."
+              placeholder="Buscar campaña, sede o municipio..."
               class="flex-1 min-w-48 px-3 py-2 rounded-xl border border-border bg-cream text-xs text-charcoal"
             />
             <select
@@ -105,63 +108,92 @@ import { AuthService, ModerationService } from '../../core/services';
 
         <div class="flex flex-1 min-h-0">
           <div class="flex-1 overflow-auto">
-            <table class="w-full">
-              <thead class="sticky top-0 bg-cream z-10">
-                <tr class="border-b border-border">
-                  <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
-                    Campaña / Sede
-                  </th>
-                  <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
-                    Municipio
-                  </th>
-                  <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
-                    Visibilidad
-                  </th>
-                  <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
-                    Reportes
-                  </th>
-                  <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
-                    Estado
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (c of campaigns(); track c.id) {
-                  <tr
-                    (click)="selectCampaign(c)"
-                    class="border-b border-cream-divider cursor-pointer hover:bg-terracotta-tint"
-                    [class.bg-terracotta-soft]="selected()?.id === c.id"
-                  >
-                    <td class="px-4 py-3.5">
-                      <p class="text-sm font-700 text-charcoal">{{ c.titulo }}</p>
-                      <p class="text-[10px] text-muted">{{ c.sede }}</p>
-                    </td>
-                    <td class="px-4 py-3.5 text-xs text-charcoal-light">{{ c.municipio }}</td>
-                    <td class="px-4 py-3.5 text-xs font-600">
-                      {{ c.visiblePublico ? 'Visible' : 'Oculto' }}
-                    </td>
-                    <td class="px-4 py-3.5 text-xs">
-                      {{ c.reportes.length > 0 ? '⚠️ ' + c.reportes.length : '—' }}
-                    </td>
-                    <td class="px-4 py-3.5">
-                      <span class="px-2.5 py-0.5 rounded-full text-[10px] font-700 border border-border">
-                        {{ c.status }}
-                      </span>
-                    </td>
+            @if (loading()) {
+              <p class="text-xs text-muted p-8 text-center">Cargando campañas de auditoría...</p>
+            } @else {
+              <table class="w-full">
+                <thead class="sticky top-0 bg-cream z-10">
+                  <tr class="border-b border-border">
+                    <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
+                      Campaña / Sede
+                    </th>
+                    <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
+                      Municipio
+                    </th>
+                    <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
+                      Visibilidad
+                    </th>
+                    <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
+                      Reportes
+                    </th>
+                    <th class="px-4 py-3 text-left text-[10px] font-700 text-muted uppercase">
+                      Estado
+                    </th>
                   </tr>
-                }
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @for (c of campaigns(); track c.id) {
+                    <tr
+                      (click)="selectCampaign(c)"
+                      class="border-b border-cream-divider cursor-pointer hover:bg-terracotta-tint"
+                      [class.bg-terracotta-soft]="selected()?.id === c.id"
+                    >
+                      <td class="px-4 py-3.5">
+                        <p class="text-sm font-700 text-charcoal">{{ c.titulo }}</p>
+                        <p class="text-[10px] text-muted">
+                          {{ c.sede }}
+                          @if (c.sedeVerificada) {
+                            <span class="text-sage font-700">✓</span>
+                          }
+                        </p>
+                      </td>
+                      <td class="px-4 py-3.5 text-xs text-charcoal-light">{{ c.municipio }}</td>
+                      <td class="px-4 py-3.5 text-xs font-600">
+                        <span [class.text-sage]="c.visiblePublico" [class.text-muted]="!c.visiblePublico">
+                          {{ c.visiblePublico ? 'Visible' : 'Oculto' }}
+                        </span>
+                      </td>
+                      <td class="px-4 py-3.5 text-xs">
+                        {{ c.reportes.length > 0 ? '⚠️ ' + c.reportes.length : '—' }}
+                      </td>
+                      <td class="px-4 py-3.5">
+                        <span
+                          class="px-2.5 py-0.5 rounded-full text-[10px] font-700 border uppercase"
+                          [ngClass]="{
+                            'bg-sage-soft text-sage border-sage-border': c.status === 'activa',
+                            'bg-terracotta-soft text-terracotta-text border-terracotta-border':
+                              c.status === 'reportada',
+                            'bg-danger-soft text-danger border-danger-border':
+                              c.status === 'suspendida',
+                            'bg-cream-surface text-muted border-border': c.status === 'archivada'
+                          }"
+                        >
+                          {{ c.status }}
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+
+              @if (campaigns().length === 0) {
+                <div class="py-14 text-center">
+                  <p class="text-sm font-600 text-charcoal">No hay campañas en esta categoría</p>
+                </div>
+              }
+            }
           </div>
 
           @if (selected(); as campaign) {
             <aside
-              class="w-80 shrink-0 border-l border-border bg-cream-light flex flex-col p-5 space-y-4 overflow-y-auto"
+              class="w-96 shrink-0 border-l border-border bg-cream-light flex flex-col p-5 space-y-4 overflow-y-auto"
             >
               <div class="flex items-start justify-between gap-2 border-b border-border pb-3">
                 <div>
                   <h2 class="font-800 text-charcoal text-sm">{{ campaign.titulo }}</h2>
-                  <p class="text-[10px] text-muted">{{ campaign.sede }}</p>
+                  <p class="text-[10px] text-muted">
+                    {{ campaign.sede }} · {{ campaign.municipio }}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -172,10 +204,25 @@ import { AuthService, ModerationService } from '../../core/services';
                 </button>
               </div>
 
+              @if (actionError()) {
+                <div
+                  class="p-2.5 rounded-xl bg-danger-soft text-danger text-xs font-600 border border-danger-border"
+                >
+                  {{ actionError() }}
+                </div>
+              }
+
+              <div class="text-[11px] text-charcoal-light space-y-1 bg-cream rounded-xl p-3 border border-border">
+                <p><strong>Fecha:</strong> {{ campaign.fechaCampana }} · {{ campaign.horario }}</p>
+                <p><strong>Ubicación:</strong> {{ campaign.ubicacion }}</p>
+                <p><strong>Costo:</strong> {{ campaign.costo }}</p>
+              </div>
+
               <button
                 type="button"
+                [disabled]="saving()"
                 (click)="toggleVisibility(campaign)"
-                class="w-full py-2 px-3 rounded-xl border-2 text-xs font-700 cursor-pointer"
+                class="w-full py-2 px-3 rounded-xl border-2 text-xs font-700 cursor-pointer disabled:opacity-50"
                 [ngClass]="
                   campaign.visiblePublico
                     ? 'border-sage bg-sage-tint text-sage'
@@ -189,7 +236,58 @@ import { AuthService, ModerationService } from '../../core/services';
                 }}
               </button>
 
-              <p class="text-xs text-charcoal-light leading-relaxed">{{ campaign.descripcion }}</p>
+              <!-- Editar título/descripción -->
+              @if (editMode()) {
+                <div class="space-y-2 bg-cream p-3 rounded-xl border border-border">
+                  <p class="text-[10px] font-700 text-muted uppercase tracking-widest">
+                    Editar información pública
+                  </p>
+                  <input
+                    [(ngModel)]="editTitulo"
+                    placeholder="Título de la campaña"
+                    class="w-full px-3 py-2 rounded-lg border border-border bg-cream-light text-xs font-600"
+                  />
+                  <textarea
+                    [(ngModel)]="editDescripcion"
+                    rows="3"
+                    placeholder="Descripción..."
+                    class="w-full px-3 py-2 rounded-lg border border-border bg-cream-light text-xs"
+                  ></textarea>
+                  <div class="flex gap-2">
+                    <button
+                      type="button"
+                      (click)="editMode.set(false)"
+                      class="flex-1 py-1.5 rounded-lg border border-border text-xs font-600 text-muted cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      [disabled]="saving() || !editTitulo.trim()"
+                      (click)="saveEdit(campaign.id)"
+                      class="flex-1 py-1.5 rounded-lg bg-sage text-white text-xs font-700 cursor-pointer disabled:opacity-50"
+                    >
+                      Guardar cambios
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-700 text-muted uppercase tracking-widest">
+                      Descripción
+                    </span>
+                    <button
+                      type="button"
+                      (click)="startEdit(campaign)"
+                      class="text-[11px] font-600 text-terracotta hover:underline cursor-pointer"
+                    >
+                      ✏️ Editar contenido
+                    </button>
+                  </div>
+                  <p class="text-xs text-charcoal-light leading-relaxed">{{ campaign.descripcion }}</p>
+                </div>
+              }
 
               @if (campaign.reportes.length > 0) {
                 <div class="space-y-2">
@@ -198,8 +296,12 @@ import { AuthService, ModerationService } from '../../core/services';
                   </p>
                   @for (rep of campaign.reportes; track rep.id) {
                     <div class="bg-terracotta-tint rounded-xl p-3 border border-terracotta-border">
-                      <p class="text-[10px] font-700 text-terracotta-text">{{ rep.tipo }}</p>
+                      <div class="flex items-center justify-between gap-2">
+                        <p class="text-[10px] font-700 text-terracotta-text">{{ rep.tipo }}</p>
+                        <span class="text-[9px] text-muted">{{ rep.fecha }}</span>
+                      </div>
                       <p class="text-[11px] text-charcoal-light mt-1">{{ rep.descripcion }}</p>
+                      <p class="text-[9px] text-muted mt-1">— {{ rep.autor }}</p>
                     </div>
                   }
                 </div>
@@ -216,30 +318,52 @@ import { AuthService, ModerationService } from '../../core/services';
                 @if (campaign.status === 'suspendida' || campaign.status === 'archivada') {
                   <button
                     type="button"
+                    [disabled]="saving()"
                     (click)="restore(campaign.id)"
-                    class="w-full py-2.5 rounded-xl bg-sage text-white text-xs font-700 cursor-pointer"
+                    class="w-full py-2.5 rounded-xl bg-sage text-white text-xs font-700 cursor-pointer disabled:opacity-50"
                   >
                     Reactivar campaña
                   </button>
                 } @else {
                   <button
                     type="button"
-                    [disabled]="!motivo.trim()"
+                    [disabled]="saving() || !motivo.trim()"
                     (click)="suspend(campaign.id)"
                     class="w-full py-2.5 rounded-xl bg-amber-alert text-white text-xs font-700 disabled:opacity-40 cursor-pointer"
                   >
                     Suspender publicación
                   </button>
                 }
-                <button
-                  type="button"
-                  [disabled]="!motivo.trim()"
-                  (click)="archive(campaign.id)"
-                  class="w-full py-2.5 rounded-xl border-2 border-danger text-danger text-xs font-700 disabled:opacity-40 cursor-pointer"
-                >
-                  Archivar campaña
-                </button>
+                @if (campaign.status !== 'archivada') {
+                  <button
+                    type="button"
+                    [disabled]="saving() || !motivo.trim()"
+                    (click)="archive(campaign.id)"
+                    class="w-full py-2.5 rounded-xl border-2 border-danger text-danger text-xs font-700 disabled:opacity-40 cursor-pointer"
+                  >
+                    Archivar campaña
+                  </button>
+                }
               </div>
+
+              @if (campaign.historial.length > 0) {
+                <div class="space-y-2 pt-3 border-t border-border">
+                  <p class="text-[10px] font-700 text-muted uppercase tracking-widest">
+                    Historial de auditoría
+                  </p>
+                  <div class="space-y-1.5">
+                    @for (h of campaign.historial; track $index) {
+                      <div class="text-[11px] bg-cream rounded-lg p-2 border border-border">
+                        <div class="flex justify-between text-[9px] text-muted mb-0.5">
+                          <span>{{ h.admin }}</span>
+                          <span>{{ h.fecha }}</span>
+                        </div>
+                        <p class="text-charcoal-light font-500">{{ h.accion }}</p>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
             </aside>
           }
         </div>
@@ -247,14 +371,18 @@ import { AuthService, ModerationService } from '../../core/services';
     </div>
   `,
 })
-export class ModerationPanelComponent implements OnInit {
+export class ModerationPanelComponent implements OnInit, OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly moderationService = inject(ModerationService);
+  private sub?: Subscription;
 
   readonly currentUser = this.authService.currentUser;
-
   readonly campaigns = signal<AuditCampaign[]>([]);
   readonly selected = signal<AuditCampaign | null>(null);
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly actionError = signal('');
+  readonly editMode = signal(false);
   readonly metrics = signal<ModerationMetrics>({
     todos: 0,
     activa: 0,
@@ -267,59 +395,139 @@ export class ModerationPanelComponent implements OnInit {
   search = '';
   filterStatus: 'todos' | ModerationCampaignStatus = 'todos';
   motivo = '';
+  editTitulo = '';
+  editDescripcion = '';
 
   ngOnInit(): void {
-    this.moderationService.moderationMetrics$.subscribe((m) => this.metrics.set(m));
+    this.sub = this.moderationService.moderationMetrics$.subscribe((m) => this.metrics.set(m));
+    this.moderationService.refreshAuditCampaigns().subscribe({
+      error: () => {},
+    });
     this.loadCampaigns();
   }
 
+  ngOnDestroy(): void {
+    this.sub?.unsubscribe();
+  }
+
   loadCampaigns(): void {
+    this.loading.set(true);
     this.moderationService
       .getAuditCampaigns({
         search: this.search,
         status: this.filterStatus,
       })
-      .subscribe((list) => this.campaigns.set(list));
+      .subscribe({
+        next: (list) => {
+          this.campaigns.set(list);
+          this.loading.set(false);
+        },
+        error: () => this.loading.set(false),
+      });
   }
 
   selectCampaign(campaign: AuditCampaign): void {
     this.selected.set(campaign);
     this.motivo = '';
+    this.actionError.set('');
+    this.editMode.set(false);
+  }
+
+  startEdit(campaign: AuditCampaign): void {
+    this.editTitulo = campaign.titulo;
+    this.editDescripcion = campaign.descripcion;
+    this.editMode.set(true);
+    this.actionError.set('');
+  }
+
+  saveEdit(id: number): void {
+    if (!this.editTitulo.trim()) return;
+    this.saving.set(true);
+    this.actionError.set('');
+
+    this.moderationService
+      .editCampaignContent(id, this.editTitulo.trim(), this.editDescripcion.trim())
+      .subscribe({
+        next: (updated) => {
+          this.saving.set(false);
+          this.editMode.set(false);
+          this.selected.set(updated);
+          this.loadCampaigns();
+        },
+        error: (err) => {
+          this.saving.set(false);
+          this.actionError.set(err?.error?.message || 'No se pudo actualizar la campaña.');
+        },
+      });
   }
 
   toggleVisibility(campaign: AuditCampaign): void {
+    this.saving.set(true);
+    this.actionError.set('');
     this.moderationService
       .toggleVisibility(campaign.id, !campaign.visiblePublico)
-      .subscribe((updated) => {
-        this.selected.set(updated);
-        this.loadCampaigns();
+      .subscribe({
+        next: (updated) => {
+          this.saving.set(false);
+          this.selected.set(updated);
+          this.loadCampaigns();
+        },
+        error: (err) => {
+          this.saving.set(false);
+          this.actionError.set(err?.error?.message || 'No se pudo cambiar la visibilidad.');
+        },
       });
   }
 
   suspend(id: number): void {
-    if (!this.motivo.trim()) {
-      return;
-    }
-    this.moderationService.suspendCampaign(id, this.motivo).subscribe((updated) => {
-      this.selected.set(updated);
-      this.loadCampaigns();
+    if (!this.motivo.trim()) return;
+    this.saving.set(true);
+    this.actionError.set('');
+    this.moderationService.suspendCampaign(id, this.motivo).subscribe({
+      next: (updated) => {
+        this.saving.set(false);
+        this.motivo = '';
+        this.selected.set(updated);
+        this.loadCampaigns();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.actionError.set(err?.error?.message || 'No se pudo suspender la campaña.');
+      },
     });
   }
 
   archive(id: number): void {
-    if (!this.motivo.trim()) {
-      return;
-    }
-    this.moderationService.archiveCampaign(id, this.motivo).subscribe((updated) => {
-      this.selected.set(updated);
-      this.loadCampaigns();
+    if (!this.motivo.trim()) return;
+    this.saving.set(true);
+    this.actionError.set('');
+    this.moderationService.archiveCampaign(id, this.motivo).subscribe({
+      next: (updated) => {
+        this.saving.set(false);
+        this.motivo = '';
+        this.selected.set(updated);
+        this.loadCampaigns();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.actionError.set(err?.error?.message || 'No se pudo archivar la campaña.');
+      },
     });
   }
 
   restore(id: number): void {
-    this.moderationService.restoreCampaign(id).subscribe((updated) => {
-      this.selected.set(updated);
-      this.loadCampaigns();
+    this.saving.set(true);
+    this.actionError.set('');
+    this.moderationService.restoreCampaign(id).subscribe({
+      next: (updated) => {
+        this.saving.set(false);
+        this.selected.set(updated);
+        this.loadCampaigns();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.actionError.set(err?.error?.message || 'No se pudo reactivar la campaña.');
+      },
     });
   }
 
