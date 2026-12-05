@@ -4,6 +4,8 @@ obj/
 *.user
 *.suo
 *.db
+publish
+publish.zip
 
 # Node / Build outputs
 node_modules/

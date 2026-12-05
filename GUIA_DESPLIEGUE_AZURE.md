@@ -102,17 +102,23 @@ mysql -h alakweb-mysql-server.mysql.database.azure.com -u alakadmin -p --ssl-mod
 
 ---
 
-### Paso 3.4. Crear Azure App Service para el Backend (.NET 8)
+### Paso 3.4. Crear Azure App Service para el Backend (.NET 8 Self-Contained sobre .NET 10 LTS)
 1. Busca **App Services** → **+ Create** → **Web App**.
 2. Configura:
    * **Resource group:** `rg-alakweb-prod`
    * **Name:** `alakweb-api` *(tu URL será `https://alakweb-api.azurewebsites.net`)*
    * **Publish:** `Code`
-   * **Runtime stack:** **`.NET 8 (LTS)`**
-   * **Operating System:** **`Linux`** *(nota: si en la región elegida no aparece el plan `Free F1` para Linux, cambia el OS a `Windows` o elige `East US` / `Central US`)*
+   * **Runtime stack:** **`.NET 10 (LTS)`** *(aunque tu proyecto es .NET 8, en el Paso 5.1 lo publicaremos en modo **Self-Contained** para que incluya su propio runtime de .NET 8 y corra sin problema)*
+   * **Operating System:** **`Linux`** *(nota: si en la región elegida no aparece el plan `Free F1` para Linux, cambia el OS a `Windows` y usa `-r win-x64` en el Paso 5.1)*
    * **Pricing Plan:** Haz clic en **Explore pricing plans** y selecciona **`Free F1`** (**\$0/mes**).
 3. Crea el Web App.
-4. Una vez creado, ve a **Settings** → **Environment variables** → **App settings** y agrega las siguientes variables (usando doble guion bajo `__` para representar niveles de JSON en Linux):
+4. Una vez creado, si elegiste **Linux**, ve a **Settings** → **Configuration** → **General settings** → **Startup Command** y coloca:
+   ```bash
+   chmod +x /home/site/wwwroot/AlakWeb.Api && /home/site/wwwroot/AlakWeb.Api
+   ```
+   *(Esto asegura que se ejecute directamente tu binario `AlakWeb.Api` usando el runtime de .NET 8 empaquetado y no el runtime .NET 10 del contenedor).*
+   Haz clic en **Save** / **Apply**.
+5. Ve a **Settings** → **Environment variables** → **App settings** y agrega las siguientes variables (usando doble guion bajo `__` para representar niveles de JSON en Linux):
 
 | Name | Value |
 | :--- | :--- |
@@ -123,10 +129,10 @@ mysql -h alakweb-mysql-server.mysql.database.azure.com -u alakadmin -p --ssl-mod
 | `Jwt__ExpirationMinutes` | `480` |
 | `AzureStorage__ConnectionString` | *(el Connection string copiado de tu Storage Account)* |
 | `AzureStorage__ContainerName` | `alak-archivos` |
-| `Cors__AllowedOrigins__0` | `https://<TU-APP>.azurestaticapps.net` *(lo actualizarás tras crear Static Web Apps)* |
+| `Cors__AllowedOrigins__0` | `https://<TU-APP>.azurestaticapps.net` *(lo actualizarás tras crear el frontend)* |
 | `Cors__AllowedOrigins__1` | `http://localhost:4200` |
 
-5. Haz clic en **Apply** / **Save** para que se guarden.
+6. Haz clic en **Apply** / **Save** para que se guarden.
 
 ---
 
@@ -206,6 +212,12 @@ builder.Services.AddCors(options =>
 });
 ```
 *(Opcional en `Program.cs`)*: Si quieres evitar problemas cuando MySQL tarde un par de segundos en responder al arranque en frío, envuelve el bloque de seeding inicial en un `try/catch` o asegúrate de haber importado `alak_gdl_db.sql` **antes** del primer despliegue.
+
+#### 3) *(Solo si aparece error de ICU en Linux al usar Self-Contained)* Globalización en `AlakWeb.Api.csproj`
+La imagen base de `.NET 10` en Linux suele incluir `libicu`, pero si en **Log stream** llegaras a ver el error `Couldn't find a valid ICU package installed on the system`, agrega dentro de `<PropertyGroup>` en `backend/AlakWeb.Api/AlakWeb.Api.csproj` y vuelve a publicar:
+```xml
+<InvariantGlobalization>true</InvariantGlobalization>
+```
 
 ---
 
@@ -294,14 +306,16 @@ subirArchivo(file: File) {
 
 ## 5. Despliegue, Verificación y Limpieza Final
 
-### 5.1. Desplegar el Backend (.NET 8) a App Service
-Opción rápida desde terminal con **Azure CLI**:
-```bash
-# 1. Compilar para producción
-cd backend/AlakWeb.Api
-dotnet publish -c Release -o ./publish
+### 5.1. Desplegar el Backend (.NET 8 Self-Contained) a App Service
+Opción rápida desde terminal con **Azure CLI** (empaqueta el runtime de .NET 8 para que funcione sobre el stack `.NET 10 LTS` de Azure; pesa ~90–120 MB y cabe en el límite de 1 GB del plan `F1`):
 
-# 2. Comprimir contenido de publish/
+```bash
+# 1. Compilar para producción en modo Self-Contained (Linux x64)
+cd backend/AlakWeb.Api
+rm -rf ./publish ./publish.zip
+dotnet publish -c Release -r linux-x64 --self-contained true -o ./publish
+
+# 2. Comprimir el contenido de publish/
 cd publish
 zip -r ../publish.zip .
 cd ..
@@ -309,8 +323,12 @@ cd ..
 # 3. Subir a Azure App Service
 az login
 az webapp deploy --resource-group rg-alakweb-prod --name alakweb-api --src-path publish.zip --type zip
+
+# 4. (Recomendado) Limpiar archivos temporales para no subirlos a Git
+rm -rf ./publish ./publish.zip
 ```
-*(Alternativa visual: instala la extensión **Azure App Service** en VS Code, clic derecho en `AlakWeb.Api` → **Deploy to Web App**.)*
+> * **Si creaste tu App Service en Windows** en lugar de Linux: sustituye `-r linux-x64` por `-r win-x64` en el paso 1 (en Windows no necesitas configurar Startup Command; IIS usa el `web.config` generado por `dotnet publish`).
+> * **Alternativa visual:** en VS Code con la extensión **Azure App Service**, también puedes desplegar, pero asegúrate de publicar primero con `--self-contained true` y apuntar al contenido de `./publish`.
 
 ### 5.2. Desplegar el Frontend (Angular)
 1. Haz `git add .`, `git commit` y `git push` a tu rama `main` en GitHub.
