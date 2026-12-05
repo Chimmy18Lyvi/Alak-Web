@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
+import { environment } from '../../../environments/environment';
 import {
   BOOKING_TIME_SLOTS,
   LANDING_IMAGES,
@@ -33,7 +34,7 @@ export interface CreateSedeCampaignRealDto extends CreateSedeCampaignDto {
 })
 export class CampaignsService {
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'http://localhost:5164/api';
+  private readonly apiUrl = environment.apiBaseUrl;
 
   private readonly publicCampaignsSubject = new BehaviorSubject<PublicCampaign[]>([]);
   private readonly sedeCampaignsSubject = new BehaviorSubject<SedeCampaign[]>([]);

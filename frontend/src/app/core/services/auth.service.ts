@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import {
   AuthResponse,
   AuthUser,
@@ -18,7 +19,7 @@ const USER_STORAGE_KEY = 'alak_auth_user';
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
-  private readonly apiUrl = 'http://localhost:5164/api/Auth';
+  private readonly apiUrl = `${environment.apiBaseUrl}/Auth`;
 
   private readonly userSignal = signal<AuthUser | null>(this.readStoredUser());
 

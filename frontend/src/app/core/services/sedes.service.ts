@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
 import { AdminSedeMetrics, Sede, SedeFilter, SedeRegistrationDto, SedeStatus } from '../models';
+import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
 
 export interface CrearSedePayload {
@@ -45,7 +46,7 @@ export interface SedeApiResponse {
 export class SedesService {
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
-  private readonly apiUrl = 'http://localhost:5164/api/Sedes';
+  private readonly apiUrl = `${environment.apiBaseUrl}/Sedes`;
 
   private readonly sedesSubject = new BehaviorSubject<Sede[]>([]);
 

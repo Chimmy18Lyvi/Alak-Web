@@ -8,6 +8,7 @@ import {
   ModerationFilter,
   ModerationMetrics,
 } from '../models';
+import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
 import { CampaignsService } from './campaigns.service';
 
@@ -18,7 +19,7 @@ export class ModerationService {
   private readonly http = inject(HttpClient);
   private readonly authService = inject(AuthService);
   private readonly campaignsService = inject(CampaignsService);
-  private readonly apiUrl = 'http://localhost:5164/api/Moderacion';
+  private readonly apiUrl = `${environment.apiBaseUrl}/Moderacion`;
 
   private readonly auditCampaignsSubject = new BehaviorSubject<AuditCampaign[]>([]);
 

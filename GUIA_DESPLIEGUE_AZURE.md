@@ -151,14 +151,8 @@ mysql -h alakweb-mysql-server.mysql.database.azure.com -u alakadmin -p --ssl-mod
 
 ### 4.1. Preparar el Backend (`backend/AlakWeb.Api`)
 
-#### 1) Instalar paquete oficial de Azure Blob Storage
-En la carpeta `backend/AlakWeb.Api`:
-```bash
-dotnet add package Azure.Storage.Blobs
-```
-
-#### 2) Configurar `appsettings.json` (solo valores base/desarrollo, sin secretos reales de producción)
-En `backend/AlakWeb.Api/appsettings.json`, agrega las secciones de `Cors` y `AzureStorage` para desarrollo local:
+#### 1) Configurar `appsettings.json` (solo valores base/desarrollo, sin secretos reales de producción)
+En `backend/AlakWeb.Api/appsettings.json`, asegúrate de contar con las secciones de `Cors` y `AzureStorage` para desarrollo local *(ya configuradas en el proyecto)*:
 ```json
 {
   "ConnectionStrings": {
@@ -190,132 +184,18 @@ En `backend/AlakWeb.Api/appsettings.json`, agrega las secciones de `Cors` y `Azu
 ```
 > **Tip para probar Azure Blob Storage desde tu PC local:** usa `dotnet user-secrets init` y `dotnet user-secrets set "AzureStorage:ConnectionString" "<tu-connection-string>"` dentro de `backend/AlakWeb.Api`, así pruebas contra Azure Blob sin guardar la clave en Git.
 
-#### 3) Crear el servicio para subir, descargar y eliminar archivos en Azure Blob
-Crea `backend/AlakWeb.Api/Services/BlobStorageService.cs`:
+#### 2) Configurar CORS dinámico en `Program.cs`
+En `backend/AlakWeb.Api/Program.cs` *(ya configurado en el proyecto)*, la política `AllowAngular` lee los orígenes permitidos desde `Cors:AllowedOrigins` (con respaldo a `http://localhost:4200`):
 ```csharp
-using Azure.Storage.Blobs;
-using Azure.Storage.Blobs.Models;
+var allowedOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>())
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Select(origin => origin.Trim().TrimEnd('/'))
+    .ToArray();
 
-namespace AlakWeb.Api.Services;
-
-public class BlobStorageService
+if (allowedOrigins.Length == 0)
 {
-    private readonly BlobContainerClient? _containerClient;
-
-    public BlobStorageService(IConfiguration configuration)
-    {
-        var connectionString = configuration["AzureStorage:ConnectionString"];
-        var containerName = configuration["AzureStorage:ContainerName"] ?? "alak-archivos";
-
-        if (!string.IsNullOrWhiteSpace(connectionString))
-        {
-            var blobServiceClient = new BlobServiceClient(connectionString);
-            _containerClient = blobServiceClient.GetBlobContainerClient(containerName);
-        }
-    }
-
-    public async Task<string> SubirArchivoAsync(IFormFile archivo, string carpeta = "documentos")
-    {
-        if (_containerClient is null)
-            throw new InvalidOperationException("AzureStorage:ConnectionString no está configurado.");
-
-        await _containerClient.CreateIfNotExistsAsync(PublicAccessType.None);
-
-        var extension = Path.GetExtension(archivo.FileName);
-        var blobName = $"{carpeta}/{Guid.NewGuid():N}{extension}";
-        var blobClient = _containerClient.GetBlobClient(blobName);
-
-        var headers = new BlobHttpHeaders { ContentType = archivo.ContentType };
-
-        await using var stream = archivo.OpenReadStream();
-        await blobClient.UploadAsync(stream, new BlobUploadOptions { HttpHeaders = headers });
-
-        return blobName; // Guarda este identificador en MySQL
-    }
-
-    public async Task<(Stream Contenido, string ContentType)?> DescargarArchivoAsync(string blobName)
-    {
-        if (_containerClient is null)
-            throw new InvalidOperationException("AzureStorage:ConnectionString no está configurado.");
-
-        var blobClient = _containerClient.GetBlobClient(blobName);
-        if (!await blobClient.ExistsAsync())
-            return null;
-
-        var download = await blobClient.DownloadStreamingAsync();
-        return (download.Value.Content, download.Value.Details.ContentType);
-    }
-
-    public async Task EliminarArchivoAsync(string blobName)
-    {
-        if (_containerClient is null) return;
-        var blobClient = _containerClient.GetBlobClient(blobName);
-        await blobClient.DeleteIfExistsAsync();
-    }
+    allowedOrigins = ["http://localhost:4200"];
 }
-```
-
-#### 4) Crear el controlador para archivos (`Controllers/ArchivosController.cs`)
-```csharp
-using AlakWeb.Api.Services;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-
-namespace AlakWeb.Api.Controllers;
-
-[ApiController]
-[Route("api/[controller]")]
-public class ArchivosController : ControllerBase
-{
-    private readonly BlobStorageService _blobService;
-    private static readonly string[] ExtensionesPermitidas = [".pdf", ".png", ".jpg", ".jpeg", ".webp"];
-    private const long MaxBytes = 5 * 1024 * 1024; // 5 MB
-
-    public ArchivosController(BlobStorageService blobService)
-    {
-        _blobService = blobService;
-    }
-
-    [Authorize]
-    [HttpPost("subir")]
-    public async Task<IActionResult> Subir(IFormFile archivo)
-    {
-        if (archivo is null || archivo.Length == 0)
-            return BadRequest(new { message = "Archivo vacío." });
-
-        if (archivo.Length > MaxBytes)
-            return BadRequest(new { message = "El archivo supera el límite de 5 MB." });
-
-        var ext = Path.GetExtension(archivo.FileName).ToLowerInvariant();
-        if (!ExtensionesPermitidas.Contains(ext))
-            return BadRequest(new { message = "Formato no permitido." });
-
-        var blobName = await _blobService.SubirArchivoAsync(archivo);
-        return Ok(new { blobName });
-    }
-
-    [HttpGet("descargar")]
-    public async Task<IActionResult> Descargar([FromQuery] string blobName)
-    {
-        var resultado = await _blobService.DescargarArchivoAsync(blobName);
-        if (resultado is null)
-            return NotFound();
-
-        return File(resultado.Value.Contenido, resultado.Value.ContentType);
-    }
-}
-```
-
-#### 5) Actualizar `Program.cs` (CORS dinámico + registro de `BlobStorageService`)
-En `backend/AlakWeb.Api/Program.cs`:
-1. Registra el servicio de blobs antes de `builder.Build()`:
-```csharp
-builder.Services.AddSingleton<BlobStorageService>();
-```
-2. Reemplaza el bloque de `AddCors` actual (que tiene `http://localhost:4200` fijo) por:
-```csharp
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-                     ?? ["http://localhost:4200"];
 
 builder.Services.AddCors(options =>
 {
@@ -325,17 +205,18 @@ builder.Services.AddCors(options =>
               .AllowAnyMethod());
 });
 ```
-3. *(Opcional en `Program.cs`)*: Si quieres evitar problemas cuando MySQL tarde un par de segundos en responder al arranque en frío, envuelve el bloque de seeding inicial en un `try/catch` o asegúrate de haber importado `alak_gdl_db.sql` **antes** del primer despliegue.
+*(Opcional en `Program.cs`)*: Si quieres evitar problemas cuando MySQL tarde un par de segundos en responder al arranque en frío, envuelve el bloque de seeding inicial en un `try/catch` o asegúrate de haber importado `alak_gdl_db.sql` **antes** del primer despliegue.
 
 ---
 
 ### 4.2. Preparar el Frontend (`frontend/`)
 
-Actualmente tu Angular tiene la URL `http://localhost:5164` escrita directamente en **5 archivos**:
+Actualmente tu Angular tiene la URL `http://localhost:5164` escrita directamente en **6 archivos**:
 * `frontend/src/app/core/services/auth.service.ts`
 * `frontend/src/app/core/services/sedes.service.ts`
 * `frontend/src/app/core/services/campaigns.service.ts`
 * `frontend/src/app/core/services/moderation.service.ts`
+* `frontend/src/app/core/services/metrics.service.ts`
 * `frontend/src/app/core/interceptors/auth.interceptor.ts`
 
 #### 1) Crear archivos de entorno
@@ -371,11 +252,12 @@ Dentro de `projects.alak-frontend.architect.build.configurations.production` en 
 }
 ```
 
-#### 3) Actualizar los 5 archivos de Angular para usar `environment.apiBaseUrl`
+#### 3) Actualizar los 6 archivos de Angular para usar `environment.apiBaseUrl`
 * En `auth.service.ts`: `private readonly apiUrl = `${environment.apiBaseUrl}/Auth`;`
 * En `sedes.service.ts`: `private readonly apiUrl = `${environment.apiBaseUrl}/Sedes`;`
 * En `campaigns.service.ts`: `private readonly apiUrl = environment.apiBaseUrl;`
 * En `moderation.service.ts`: `private readonly apiUrl = `${environment.apiBaseUrl}/Moderacion`;`
+* En `metrics.service.ts`: `private readonly apiUrl = `${environment.apiBaseUrl}/Metricas`;`
 * En `auth.interceptor.ts`:
   ```typescript
   if (token && req.url.startsWith(environment.apiBaseUrl)) { ... }

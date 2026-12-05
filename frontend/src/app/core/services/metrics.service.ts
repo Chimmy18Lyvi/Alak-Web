@@ -13,6 +13,7 @@ import {
   PlatformMetrics,
   SedeCampaignMetrics,
 } from '../models';
+import { environment } from '../../../environments/environment';
 import { CampaignsService } from './campaigns.service';
 import { ModerationService } from './moderation.service';
 import { SedesService } from './sedes.service';
@@ -25,7 +26,7 @@ export class MetricsService {
   private readonly campaignsService = inject(CampaignsService);
   private readonly sedesService = inject(SedesService);
   private readonly moderationService = inject(ModerationService);
-  private readonly apiUrl = 'http://localhost:5164/api/Metricas';
+  private readonly apiUrl = `${environment.apiBaseUrl}/Metricas`;
 
   private readonly impactStatsSubject = new BehaviorSubject<ImpactStat[]>([]);
   private readonly requirementsSubject = new BehaviorSubject<ClinicalRequirement[]>(
