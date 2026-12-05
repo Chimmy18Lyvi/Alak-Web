@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AdminSedeMetrics, Sede, SedeStatus } from '../../core/models';
+import { AdminSedeMetrics, DocumentoSedeItem, Sede, SedeStatus } from '../../core/models';
 import { AuthService, SedesService } from '../../core/services';
 
 @Component({
@@ -238,6 +238,36 @@ import { AuthService, SedesService } from '../../core/services';
                 <p><span class="text-muted">Dirección:</span> {{ sede.direccion }}</p>
                 <p><span class="text-muted">Cédula:</span> {{ sede.cedula }}</p>
 
+                <div class="pt-3 border-t border-border space-y-2">
+                  <p class="font-700 text-charcoal">Documentos adjuntos</p>
+                  @if (!sede.documentos || sede.documentos.length === 0) {
+                    <p class="text-muted text-[11px]">Sin archivos cargados en Storage.</p>
+                  } @else {
+                    <div class="space-y-1.5">
+                      @for (doc of sede.documentos; track doc.idDocumento) {
+                        <div
+                          class="flex items-center justify-between gap-2 p-2 rounded-lg bg-cream border border-border"
+                        >
+                          <div class="min-w-0">
+                            <p class="font-600 text-charcoal truncate">{{ doc.nombreArchivo }}</p>
+                            <p class="text-[10px] text-muted">
+                              {{ doc.tipo }} · {{ doc.formato }} ·
+                              {{ (doc.tamanoBytes / 1024).toFixed(1) }} KB
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            (click)="openDocument(sede.id, doc)"
+                            class="px-2.5 py-1 rounded-md bg-sage-soft text-sage font-600 text-[11px] hover:bg-sage hover:text-white transition-colors cursor-pointer shrink-0"
+                          >
+                            Ver
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+
                 @if (showRejectForm()) {
                   <div class="bg-danger-soft rounded-xl border border-danger-border p-3 space-y-2 mt-3">
                     <textarea
@@ -355,6 +385,19 @@ export class AdminPanelComponent implements OnInit {
       this.selected.set(updated);
       this.showRejectForm.set(false);
       this.loadSedes();
+    });
+  }
+
+  openDocument(idSede: number, doc: DocumentoSedeItem): void {
+    this.sedesService.downloadDocumento(idSede, doc.idDocumento).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        window.open(url, '_blank', 'noopener');
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      error: (err) => {
+        console.error('No se pudo abrir el documento:', err);
+      },
     });
   }
 

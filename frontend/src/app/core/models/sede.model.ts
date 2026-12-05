@@ -2,6 +2,31 @@ export type DocStatus = 'pendiente' | 'aprobada' | 'rechazada';
 
 export type SedeStatus = 'pendiente' | 'aprobada' | 'rechazada';
 
+export type TipoDocumentoSede =
+  | 'CEDULA_PROFESIONAL'
+  | 'ACTA_CONSTITUTIVA'
+  | 'AVISO_FUNCIONAMIENTO'
+  | 'NOMBRAMIENTO_OFICIAL'
+  | 'OTRO';
+
+export interface DocumentoSedeUpload {
+  tipo: TipoDocumentoSede;
+  nombreArchivo: string;
+  contenidoBase64: string;
+  formato?: string;
+}
+
+export interface DocumentoSedeItem {
+  idDocumento: number;
+  idSede: number;
+  tipo: string;
+  nombreArchivo: string;
+  formato: string;
+  tamanoBytes: number;
+  rutaAlmacenamiento: string;
+  fechaCarga: string;
+}
+
 export interface SedeDocs {
   acta: DocStatus;
   cedula: DocStatus;
@@ -21,6 +46,7 @@ export interface Sede {
   responsable: string;
   status: SedeStatus;
   docs: SedeDocs;
+  documentos?: DocumentoSedeItem[];
   motivoRechazo?: string;
 }
 
@@ -43,4 +69,5 @@ export interface SedeRegistrationDto {
   password: string;
   confirmPassword: string;
   aceptaPolitica: boolean;
+  documentos?: DocumentoSedeUpload[];
 }

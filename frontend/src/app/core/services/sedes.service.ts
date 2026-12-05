@@ -2,7 +2,15 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs';
 import { catchError, map, tap } from 'rxjs/operators';
-import { AdminSedeMetrics, Sede, SedeFilter, SedeRegistrationDto, SedeStatus } from '../models';
+import {
+  AdminSedeMetrics,
+  DocumentoSedeItem,
+  DocumentoSedeUpload,
+  Sede,
+  SedeFilter,
+  SedeRegistrationDto,
+  SedeStatus,
+} from '../models';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
 
@@ -21,6 +29,7 @@ export interface CrearSedePayload {
   contrasena: string;
   confirmarContrasena: string;
   aceptaPolitica: boolean;
+  documentos?: DocumentoSedeUpload[];
 }
 
 export interface SedeApiResponse {
@@ -38,6 +47,7 @@ export interface SedeApiResponse {
   estado: string;
   motivoRechazo?: string;
   fechaSolicitud: string;
+  documentos?: DocumentoSedeItem[];
 }
 
 @Injectable({
@@ -122,6 +132,7 @@ export class SedesService {
       contrasena: dto.password,
       confirmarContrasena: dto.confirmPassword,
       aceptaPolitica: dto.aceptaPolitica,
+      documentos: dto.documentos?.length ? dto.documentos : undefined,
     };
 
     return this.http.post<SedeApiResponse>(this.apiUrl, payload).pipe(
@@ -168,6 +179,18 @@ export class SedesService {
       );
   }
 
+  /** Sube un documento en Base64 a una sede existente */
+  uploadDocumento(idSede: number, documento: DocumentoSedeUpload): Observable<DocumentoSedeItem> {
+    return this.http.post<DocumentoSedeItem>(`${this.apiUrl}/${idSede}/documentos`, documento);
+  }
+
+  /** Descarga el binario del documento desde Azure Blob Storage vía API */
+  downloadDocumento(idSede: number, idDocumento: number): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/${idSede}/documentos/${idDocumento}/archivo`, {
+      responseType: 'blob',
+    });
+  }
+
   private mapApiToSede(item: SedeApiResponse): Sede {
     const statusMap: Record<string, SedeStatus> = {
       PENDIENTE: 'pendiente',
@@ -203,6 +226,7 @@ export class SedesService {
       responsable: item.nombramientoOficial || item.dependenciaMunicipal || 'Titular de Sede',
       status,
       docs: { acta: docStatus, cedula: docStatus },
+      documentos: item.documentos ?? [],
       motivoRechazo: item.motivoRechazo,
     };
   }

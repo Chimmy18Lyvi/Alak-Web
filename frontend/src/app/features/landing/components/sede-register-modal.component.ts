@@ -13,6 +13,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { SERVICIOS_SEDE_OPCIONES, TIPOS_SEDE_OPCIONES } from '../../../core/constants';
+import { DocumentoSedeUpload, TipoDocumentoSede } from '../../../core/models';
 import { CampaignsService, SedesService } from '../../../core/services';
 
 @Component({
@@ -192,6 +193,59 @@ import { CampaignsService, SedesService } from '../../../core/services';
                 />
               </div>
 
+              <div class="bg-cream rounded-xl border border-border p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <label class="text-xs font-600 text-charcoal-light">
+                    Documentación probatoria (PDF, JPG o PNG · máx. 5 MB)
+                  </label>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    [(ngModel)]="selectedDocTipo"
+                    class="px-2.5 py-2 rounded-lg border border-border bg-cream-light text-xs text-charcoal cursor-pointer"
+                  >
+                    <option value="CEDULA_PROFESIONAL">Cédula profesional</option>
+                    <option value="ACTA_CONSTITUTIVA">Acta constitutiva</option>
+                    <option value="AVISO_FUNCIONAMIENTO">Aviso de funcionamiento</option>
+                    <option value="NOMBRAMIENTO_OFICIAL">Nombramiento oficial</option>
+                    <option value="OTRO">Otro documento</option>
+                  </select>
+                  <label
+                    class="px-3 py-2 rounded-lg border border-dashed border-sage-mid bg-sage-tint/40 text-sage-dark text-xs font-600 text-center cursor-pointer hover:bg-sage-tint transition-colors"
+                  >
+                    + Adjuntar archivo
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      (change)="onFileSelected($event)"
+                      class="hidden"
+                    />
+                  </label>
+                </div>
+
+                @if (documentos().length > 0) {
+                  <div class="space-y-1.5 pt-1">
+                    @for (doc of documentos(); track doc.nombreArchivo + doc.tipo; let idx = $index) {
+                      <div
+                        class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-cream-light border border-border text-[11px]"
+                      >
+                        <div class="min-w-0">
+                          <p class="font-600 text-charcoal truncate">{{ doc.nombreArchivo }}</p>
+                          <p class="text-[10px] text-muted">{{ doc.tipo }}</p>
+                        </div>
+                        <button
+                          type="button"
+                          (click)="removeDocumento(idx)"
+                          class="text-coral font-700 px-1.5 py-0.5 rounded hover:bg-[#FEF0ED] cursor-pointer shrink-0"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+
               <div>
                 <p class="text-xs font-600 text-charcoal-light mb-1.5">Servicios que ofrecerá</p>
                 <div class="flex flex-wrap gap-2">
@@ -318,6 +372,7 @@ export class SedeRegisterModalComponent implements OnInit, OnDestroy {
   readonly submitting = signal(false);
   readonly submitted = signal(false);
   readonly error = signal('');
+  readonly documentos = signal<DocumentoSedeUpload[]>([]);
 
   orgName = '';
   address = '';
@@ -325,6 +380,7 @@ export class SedeRegisterModalComponent implements OnInit, OnDestroy {
   municipio = '';
   contactName = '';
   cedula = '';
+  selectedDocTipo: TipoDocumentoSede = 'CEDULA_PROFESIONAL';
   services: string[] = [];
   phone = '';
   email = '';
@@ -356,6 +412,55 @@ export class SedeRegisterModalComponent implements OnInit, OnDestroy {
     this.services = this.services.includes(service)
       ? this.services.filter((x) => x !== service)
       : [...this.services, service];
+  }
+
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!['pdf', 'jpg', 'jpeg', 'png'].includes(ext)) {
+      this.error.set('Solo se permiten archivos PDF, JPG o PNG.');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      this.error.set('El archivo supera el tamaño máximo de 5 MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) {
+        this.error.set('No se pudo leer el archivo seleccionado.');
+        return;
+      }
+
+      const formato = ext === 'pdf' ? 'PDF' : ext === 'png' ? 'PNG' : 'JPG';
+      const next: DocumentoSedeUpload = {
+        tipo: this.selectedDocTipo,
+        nombreArchivo: file.name,
+        contenidoBase64: result,
+        formato,
+      };
+
+      this.error.set('');
+      this.documentos.update((prev) => [
+        ...prev.filter((d) => d.tipo !== next.tipo),
+        next,
+      ]);
+    };
+    reader.onerror = () => {
+      this.error.set('Error al convertir el archivo a Base64.');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  removeDocumento(index: number): void {
+    this.documentos.update((prev) => prev.filter((_, idx) => idx !== index));
   }
 
   goStep2(): void {
@@ -412,6 +517,7 @@ export class SedeRegisterModalComponent implements OnInit, OnDestroy {
         password: this.password,
         confirmPassword: this.confirmPassword,
         aceptaPolitica: this.aceptaPolitica,
+        documentos: this.documentos(),
       })
       .subscribe({
         next: () => {

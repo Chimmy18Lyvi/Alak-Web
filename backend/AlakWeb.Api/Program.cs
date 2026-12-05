@@ -12,8 +12,9 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 builder.Services.AddDbContext<AlakDbContext>(options =>
     options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
 
-// 2. Autenticación JWT Bearer y servicios de seguridad
+// 2. Autenticación JWT Bearer y servicios de seguridad / almacenamiento
 builder.Services.AddSingleton<JwtTokenService>();
+builder.Services.AddSingleton<BlobStorageService>();
 builder.Services.AddScoped<PasswordHasher<Usuario>>();
 builder.Services.AddAuthentication("Bearer")
     .AddScheme<AuthenticationSchemeOptions, JwtBearerHandler>("Bearer", _ => { });
